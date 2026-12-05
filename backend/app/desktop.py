@@ -34,25 +34,25 @@ _WINDOWS_CANDIDATES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "msedge.exe",
         (
-            ("ProgramFiles(x86)", r"Microsoft\Edge\Application\msedge.exe"),
-            ("ProgramFiles", r"Microsoft\Edge\Application\msedge.exe"),
-            ("LOCALAPPDATA", r"Microsoft\Edge\Application\msedge.exe"),
+            ("ProgramFiles(x86)", "Microsoft/Edge/Application/msedge.exe"),
+            ("ProgramFiles", "Microsoft/Edge/Application/msedge.exe"),
+            ("LOCALAPPDATA", "Microsoft/Edge/Application/msedge.exe"),
         ),
     ),
     (
         "chrome.exe",
         (
-            ("ProgramFiles", r"Google\Chrome\Application\chrome.exe"),
-            ("ProgramFiles(x86)", r"Google\Chrome\Application\chrome.exe"),
-            ("LOCALAPPDATA", r"Google\Chrome\Application\chrome.exe"),
+            ("ProgramFiles", "Google/Chrome/Application/chrome.exe"),
+            ("ProgramFiles(x86)", "Google/Chrome/Application/chrome.exe"),
+            ("LOCALAPPDATA", "Google/Chrome/Application/chrome.exe"),
         ),
     ),
     (
         "brave.exe",
         (
-            ("ProgramFiles", r"BraveSoftware\Brave-Browser\Application\brave.exe"),
-            ("ProgramFiles(x86)", r"BraveSoftware\Brave-Browser\Application\brave.exe"),
-            ("LOCALAPPDATA", r"BraveSoftware\Brave-Browser\Application\brave.exe"),
+            ("ProgramFiles", "BraveSoftware/Brave-Browser/Application/brave.exe"),
+            ("ProgramFiles(x86)", "BraveSoftware/Brave-Browser/Application/brave.exe"),
+            ("LOCALAPPDATA", "BraveSoftware/Brave-Browser/Application/brave.exe"),
         ),
     ),
 )

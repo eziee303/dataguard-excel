@@ -42,6 +42,19 @@ def test_find_desktop_browser_env_override_and_disable(
     assert find_desktop_browser() is None
 
 
+def test_find_desktop_browser_windows_program_files_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(DESKTOP_BROWSER_ENV, raising=False)
+    monkeypatch.setattr("app.desktop.sys.platform", "win32")
+    monkeypatch.setattr("app.desktop._winreg_app_path", lambda _name: None)
+    edge = tmp_path / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+    edge.parent.mkdir(parents=True)
+    edge.write_bytes(b"MZ")
+    monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path))
+    assert find_desktop_browser() == edge
+
+
 def test_prepare_window_profile_creates_first_run_sentinel(tmp_path: Path) -> None:
     profile = prepare_window_profile(tmp_path / WINDOW_PROFILE_DIRNAME)
     assert profile.is_dir()

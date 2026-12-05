@@ -430,6 +430,61 @@ def smoke_matching_and_cleaning(check: Check, client: Client, ws_id: str, fixtur
                 )
 
 
+def smoke_desktop_window(
+    check: Check, exe: Path, base_env: dict[str, str], work: Path, data_dir: Path
+) -> None:
+    desk_dir = work / "desktop-stub"
+    desk_dir.mkdir(parents=True, exist_ok=True)
+    url_file = desk_dir / "app_arg.txt"
+    gate_file = desk_dir / "window_open"
+    gate_file.write_text("1", encoding="utf-8")
+    fake_edge = desk_dir / "fake-edge"
+    fake_edge.write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$1" > "{url_file}"\nwhile [ -f "{gate_file}" ]; do sleep 0.1; done\n',
+        encoding="utf-8",
+    )
+    fake_edge.chmod(0o755)
+
+    desk_env = {**base_env, "DG_DESKTOP_BROWSER": str(fake_edge)}
+    proc = subprocess.Popen(  # noqa: S603 - testing default double-click launch of packaged exe
+        [str(exe)],
+        cwd=str(exe.parent.parent),
+        env=desk_env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not url_file.is_file() and time.monotonic() < deadline and proc.poll() is None:
+            time.sleep(0.1)
+        arg0 = url_file.read_text(encoding="utf-8").strip() if url_file.is_file() else ""
+        check(
+            "desktop mode opens standalone --app window automatically",
+            arg0.startswith("--app=http://127.0.0.1:") and "/auth/bootstrap?otp=" in arg0,
+            arg0.split("?")[0],
+        )
+        check(
+            "desktop mode creates isolated ui-window profile",
+            (data_dir / "ui-window" / "First Run").is_file(),
+        )
+        gate_file.unlink(missing_ok=True)
+        try:
+            code = proc.wait(20)
+        except subprocess.TimeoutExpired:
+            code = None
+        check(
+            "closing desktop window stops server automatically",
+            code == 0 and not (data_dir / "run" / "instance.json").exists(),
+            f"code={code}",
+        )
+    finally:
+        gate_file.unlink(missing_ok=True)
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(10)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--package", required=True, type=Path, help="folder, .zip or .tar.gz")
@@ -592,6 +647,10 @@ def main() -> int:
             )
     finally:
         third.kill()
+
+    # 9. desktop window mode (default launch with no CLI flags -> opens --app window, closes server on exit)
+    if not WINDOWS:
+        smoke_desktop_window(check, exe, env, args.work, data_dir)
 
     set_read_only(pkg, False)
     report["checks"] = check.results

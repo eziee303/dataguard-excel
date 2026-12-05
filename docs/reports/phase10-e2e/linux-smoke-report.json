@@ -1,14 +1,14 @@
 {
   "platform": "linux",
   "package": {
-    "bytes": 152451316,
+    "bytes": 152482661,
     "mb": 145.4,
-    "files": 225
+    "files": 227
   },
   "startup": {
-    "coldToLinkS": 1.41,
+    "coldToLinkS": 1.57,
     "healthAfterLinkS": 0.01,
-    "warmToLinkS": 1.35
+    "warmToLinkS": 1.5
   },
   "systemInfo": {
     "appVersion": "0.1.0",
@@ -29,7 +29,7 @@
     {
       "check": "first launch prints the sign-in link",
       "ok": true,
-      "detail": "1.4s"
+      "detail": "1.6s"
     },
     {
       "check": "healthy",
@@ -39,7 +39,7 @@
     {
       "check": "bound to 127.0.0.1",
       "ok": true,
-      "detail": "http://127.0.0.1:40091/auth/bootstrap"
+      "detail": "http://127.0.0.1:36057/auth/bootstrap"
     },
     {
       "check": "first launch: one-time link signs in and serves the app",
@@ -150,18 +150,18 @@
       "check": "only loopback sockets",
       "ok": true,
       "detail": [
-        "LISTEN 127.0.0.1:40091"
+        "LISTEN 127.0.0.1:36057"
       ]
     },
     {
       "check": "second launch exits (0) instead of starting a server",
       "ok": true,
-      "detail": "code=0 1.4s"
+      "detail": "code=0 1.5s"
     },
     {
       "check": "second launch points at the running instance",
       "ok": true,
-      "detail": "http://127.0.0.1:40091/auth/bootstrap"
+      "detail": "http://127.0.0.1:36057/auth/bootstrap"
     },
     {
       "check": "second launch output says already running",
@@ -201,7 +201,7 @@
     {
       "check": "restart prints the sign-in link",
       "ok": true,
-      "detail": "1.4s"
+      "detail": "1.5s"
     },
     {
       "check": "restart: one-time link signs in and serves the app",
@@ -222,6 +222,21 @@
       "check": "in-app stop ends the server",
       "ok": true,
       "detail": "202 code=0"
+    },
+    {
+      "check": "desktop mode opens standalone --app window automatically",
+      "ok": true,
+      "detail": "--app=http://127.0.0.1:36655/auth/bootstrap"
+    },
+    {
+      "check": "desktop mode creates isolated ui-window profile",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "closing desktop window stops server automatically",
+      "ok": true,
+      "detail": "code=0"
     }
   ],
   "failed": []

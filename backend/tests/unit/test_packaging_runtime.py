@@ -90,12 +90,24 @@ def test_redirected_ansi_stream_is_reopened_as_utf8(monkeypatch: pytest.MonkeyPa
 
 
 # ------------------------------------------------------------------ spec / build inputs
-def test_spec_bundles_web_migrations_and_console_exe() -> None:
+def test_spec_bundles_web_migrations_and_gui_exe() -> None:
     text = SPEC.read_text(encoding="utf-8")
-    for needle in ('"web"', "migrations", "console=True", "upx=False", 'contents_directory="_internal"'):
+    for needle in ('"web"', "migrations", "console=False", "upx=False", 'contents_directory="_internal"'):
         assert needle in text, needle
     assert (REPO / "packaging" / "entry.py").is_file()
     assert (REPO / "packaging" / "assets" / "DataGuardExcel.ico").is_file()
+
+
+def test_windows_installer_script_creates_desktop_shortcut_and_runs_app() -> None:
+    nsi = (REPO / "packaging" / "installer.nsi").read_text(encoding="utf-8")
+    for needle in (
+        "Unicode True",
+        'MUI_LANGUAGE "Arabic"',
+        r"$DESKTOP\${APP_NAME}.lnk",
+        "MUI_FINISHPAGE_RUN",
+        "RequestExecutionLevel user",
+    ):
+        assert needle in nsi, needle
 
 
 def test_icon_is_a_valid_multi_size_ico() -> None:
