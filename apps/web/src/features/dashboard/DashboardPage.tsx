@@ -470,13 +470,16 @@ function DashboardBody({
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={!['analyzed', 'has_issues', 'processed'].includes(f.status)}
+                          disabled={
+                            !['analyzed', 'has_issues', 'processed'].includes(f.status) ||
+                            f.compatibility === 'blocked'
+                          }
                           onClick={() => {
                             onOpenEditor(f.id);
                           }}
                         >
                           <Table2 aria-hidden />
-                          {t('files.list.edit')}
+                          {f.format === 'xls' ? t('files.list.view') : t('files.list.edit')}
                         </Button>
                       </td>
                     </tr>

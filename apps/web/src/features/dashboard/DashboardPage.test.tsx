@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,6 +65,32 @@ const sampleDashboard: WorkspaceDashboardDto = {
       scannedCells: 320,
       openIssues: 11,
       pendingProposals: 6,
+    },
+    {
+      id: 'file-2',
+      displayName: 'legacy.xls',
+      format: 'xls',
+      status: 'analyzed',
+      compatibility: 'read_only',
+      versionNo: 1,
+      worksheetCount: 1,
+      recordCount: 40,
+      scannedCells: 160,
+      openIssues: 0,
+      pendingProposals: 0,
+    },
+    {
+      id: 'file-3',
+      displayName: 'blocked.xlsx',
+      format: 'xlsx',
+      status: 'analyzed',
+      compatibility: 'blocked',
+      versionNo: 1,
+      worksheetCount: 1,
+      recordCount: 10,
+      scannedCells: 40,
+      openIssues: 0,
+      pendingProposals: 0,
     },
   ],
 };
@@ -138,8 +164,48 @@ describe('DashboardPage', () => {
     await user.click(screen.getByRole('button', { name: /الأخطاء الحرجة المفتوحة/ }));
     expect(navigated).toContain('validation');
 
-    // Click Open Editor button on workbook row
-    await user.click(screen.getByRole('button', { name: 'فتح المحرر' }));
+    // Click Open Editor button on the employees.xlsx row
+    const row = screen.getByText('employees.xlsx').closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'فتح المحرر' }));
     expect(openedFiles).toEqual(['file-1']);
+  });
+
+  it('shows view for legacy xls files and disables blocked files', async () => {
+    const user = userEvent.setup();
+    useActiveWorkspace.getState().setWorkspace({
+      id: 'ws-1',
+      name: 'مساحة الرواتب',
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(sampleDashboard), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      ),
+    );
+
+    const openedFiles: string[] = [];
+    renderWithQuery(
+      <DashboardPage
+        onNavigate={() => undefined}
+        onOpenEditor={(id) => {
+          openedFiles.push(id);
+        }}
+      />,
+    );
+
+    // Legacy .xls files are read-only: label must be "عرض" (parity with FilesPage)
+    await user.click(await screen.findByRole('button', { name: 'عرض' }));
+    expect(openedFiles).toEqual(['file-2']);
+
+    // Blocked files must not be openable
+    const editButtons = screen.getAllByRole('button', { name: 'فتح المحرر' });
+    expect(editButtons).toHaveLength(2);
+    expect(editButtons[1]).toBeDisabled();
   });
 });

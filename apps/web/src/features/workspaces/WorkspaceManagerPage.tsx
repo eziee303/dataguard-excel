@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   FileSpreadsheet,
   FolderOpen,
+  LayoutDashboard,
   Pencil,
   Plus,
   ShieldCheck,
@@ -82,7 +83,15 @@ function CreateWorkspaceForm() {
   );
 }
 
-function WorkspaceRow({ ws, onOpenFiles }: { ws: WorkspaceDto; onOpenFiles?: () => void }) {
+function WorkspaceRow({
+  ws,
+  onOpenFiles,
+  onOpenDashboard,
+}: {
+  ws: WorkspaceDto;
+  onOpenFiles?: () => void;
+  onOpenDashboard?: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(ws.name);
@@ -238,11 +247,21 @@ function WorkspaceRow({ ws, onOpenFiles }: { ws: WorkspaceDto; onOpenFiles?: () 
               </li>
             )}
           </ul>
-          {onOpenFiles && (
-            <Button size="sm" className="mt-2" onClick={onOpenFiles}>
-              <FileSpreadsheet aria-hidden />
-              {t('workspaces.recovery.goToFiles')}
-            </Button>
+          {(onOpenFiles || onOpenDashboard) && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {onOpenFiles && (
+                <Button size="sm" onClick={onOpenFiles}>
+                  <FileSpreadsheet aria-hidden />
+                  {t('workspaces.recovery.goToFiles')}
+                </Button>
+              )}
+              {onOpenDashboard && (
+                <Button size="sm" variant="outline" onClick={onOpenDashboard}>
+                  <LayoutDashboard aria-hidden />
+                  {t('workspaces.recovery.goToDashboard')}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -251,7 +270,13 @@ function WorkspaceRow({ ws, onOpenFiles }: { ws: WorkspaceDto; onOpenFiles?: () 
   );
 }
 
-export function WorkspaceManagerPage({ onOpenFiles }: { onOpenFiles?: () => void } = {}) {
+export function WorkspaceManagerPage({
+  onOpenFiles,
+  onOpenDashboard,
+}: {
+  onOpenFiles?: () => void;
+  onOpenDashboard?: () => void;
+} = {}) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const list = useWorkspaceList(filter);
@@ -291,7 +316,12 @@ export function WorkspaceManagerPage({ onOpenFiles }: { onOpenFiles?: () => void
             <p className="text-sm text-muted-foreground">{t('workspaces.count', { count: items.length })}</p>
             <ul className="divide-y">
               {items.map((ws) => (
-                <WorkspaceRow key={ws.id} ws={ws} onOpenFiles={onOpenFiles} />
+                <WorkspaceRow
+                  key={ws.id}
+                  ws={ws}
+                  onOpenFiles={onOpenFiles}
+                  onOpenDashboard={onOpenDashboard}
+                />
               ))}
             </ul>
           </>

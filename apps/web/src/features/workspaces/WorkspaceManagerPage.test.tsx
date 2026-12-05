@@ -132,6 +132,42 @@ describe('WorkspaceManagerPage', () => {
     expect(screen.getByText('سلسلة سجل التدقيق مكسورة عند القيد رقم 3')).toBeInTheDocument();
   });
 
+  it('offers files and dashboard shortcuts after opening a workspace', async () => {
+    server((req) => {
+      if (req.method === 'POST' && path(req) === '/api/v1/workspaces/01WS/open') {
+        return json({
+          workspace: ws,
+          recovery: {
+            quickCheckOk: true,
+            migratedFrom: 'w0001',
+            migratedTo: 'w0001',
+            interruptedJobs: [],
+            abortedSaves: [],
+            interruptedImports: [],
+          },
+        });
+      }
+      return json({ items: [ws], nextCursor: null });
+    });
+    const user = userEvent.setup();
+    const opened: string[] = [];
+    renderWithQuery(
+      <WorkspaceManagerPage
+        onOpenFiles={() => {
+          opened.push('files');
+        }}
+        onOpenDashboard={() => {
+          opened.push('dashboard');
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'فتح' }));
+    await user.click(await screen.findByRole('button', { name: 'فتح لوحة التحكم' }));
+    expect(opened).toEqual(['dashboard']);
+    await user.click(screen.getByRole('button', { name: 'الانتقال إلى ملفات المساحة' }));
+    expect(opened).toEqual(['dashboard', 'files']);
+  });
+
   it('shows missing workspaces without actions', async () => {
     server(() => json({ items: [{ ...ws, status: 'missing' }], nextCursor: null }));
     renderWithQuery(<WorkspaceManagerPage />);

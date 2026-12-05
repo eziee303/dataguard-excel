@@ -37,7 +37,11 @@ def test_tabular_report_neutralises_formula_injection_and_builds_valid_ooxml() -
 
     xlsx_bytes = build_xlsx_bytes(
         [
-            ("ملخص [1]", ["البند", "القيمة"], [["ملفات", 3], ["خطير", "=SUM(1,2)"]]),
+            (
+                "ملخص [1]",
+                ["البند", "القيمة"],
+                [["ملفات", 3], ["خطير", "=SUM(1,2)"], ["غير محدود", float("nan")]],
+            ),
             ("ملخص [1]", ["عمود"], [["صف"]]),  # duplicate + invalid sheet characters sanitised
         ]
     )
@@ -46,9 +50,13 @@ def test_tabular_report_neutralises_formula_injection_and_builds_valid_ooxml() -
         assert wb.sheetnames == ["ملخص _1_", "ملخص _1_ (2)"]
         ws = wb["ملخص _1_"]
         assert ws.sheet_view.rightToLeft is True
+        assert ws.freeze_panes == "A2"
+        assert ws.auto_filter.ref == "A1:B4"
+        assert (ws.column_dimensions["A"].width or 0) >= 12
         assert ws["A1"].value == "البند"
         assert ws["B2"].value == 3
         assert ws["B3"].value == "'=SUM(1,2)"
+        assert ws["B4"].value == "nan"
     finally:
         wb.close()
 
@@ -263,3 +271,71 @@ def test_dashboard_before_runs_and_missing_run_errors(client: TestClient, tmp_pa
 
     assert client.get(f"{API}/validation/runs/NOPE/export").status_code == 404
     assert client.get(f"{API}/cleaning/runs/NOPE/export").status_code == 404
+
+
+def test_disjoint_per_file_runs_coexist_and_removed_files_are_excluded(
+    client: TestClient, tmp_path: Path
+) -> None:
+    ws = create_ws(client, "مساحة متعددة الملفات")
+    f1 = import_file(client, ws, factory.dirty_quality(tmp_path / "f1.xlsx"))
+    f2 = import_file(client, ws, factory.matching_pair(tmp_path / "f2.xlsx"))
+
+    v_prof = _ok(
+        client.post(
+            f"{API}/workspaces/{ws}/validation/profiles",
+            json={
+                "name": "خلايا فارغة",
+                "rules": [
+                    {
+                        "ruleType": "empty_cell",
+                        "scope": "sheet",
+                        "target": {},
+                        "params": {},
+                        "severity": "warning",
+                    }
+                ],
+            },
+        ),
+        201,
+    )
+
+    # Run 1 scoped ONLY to f1
+    r1 = _ok(
+        client.post(
+            f"{API}/workspaces/{ws}/validation/runs",
+            json={"profileId": v_prof["id"], "scope": {"fileIds": [f1["id"]], "worksheetIds": []}},
+        ),
+        202,
+    )
+    assert wait_job(client, r1["jobId"])["status"] == "succeeded"
+    d1 = _ok(client.get(f"{API}/workspaces/{ws}/dashboard"))
+    f1_issues = d1["openIssues"]
+    assert f1_issues >= 1
+
+    # Run 2 scoped ONLY to f2 -> f1's issues MUST still remain in dashboard!
+    r2 = _ok(
+        client.post(
+            f"{API}/workspaces/{ws}/validation/runs",
+            json={"profileId": v_prof["id"], "scope": {"fileIds": [f2["id"]], "worksheetIds": []}},
+        ),
+        202,
+    )
+    assert wait_job(client, r2["jobId"])["status"] == "succeeded"
+    d2 = _ok(client.get(f"{API}/workspaces/{ws}/dashboard"))
+    assert d2["openIssues"] > f1_issues
+    by_file = {f["id"]: f["openIssues"] for f in d2["files"]}
+    assert by_file[f1["id"]] == f1_issues
+    assert by_file[f2["id"]] > 0
+
+    # Removing f2 excludes f2's issues immediately without affecting f1
+    _ok(
+        client.request(
+            "DELETE",
+            f"{API}/files/{f2['id']}",
+            json={"confirm": True},
+            headers={"If-Match": revision(client, ws)},
+        )
+    )
+    d3 = _ok(client.get(f"{API}/workspaces/{ws}/dashboard"))
+    assert d3["totalFiles"] == 1
+    assert d3["openIssues"] == f1_issues

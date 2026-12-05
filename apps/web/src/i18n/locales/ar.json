@@ -119,6 +119,7 @@
       "schemaCurrent": "المخطط محدّث ({{rev}})",
       "interrupted": "مهام منقطعة من تشغيل سابق: {{count}}",
       "goToFiles": "الانتقال إلى ملفات المساحة",
+      "goToDashboard": "فتح لوحة التحكم",
       "abortedSaves": "عمليات حفظ منقطعة أُلغيت بأمان: {{count}}",
       "interruptedImports": "استيرادات منقطعة: {{count}}"
     },

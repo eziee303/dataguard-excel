@@ -37,17 +37,17 @@ const SYMBOL: Record<CellState, string> = {
   both_missing: '—',
 };
 const TONE: Record<CellState, string> = {
-  equal: 'text-emerald-700 dark:text-emerald-400',
-  different: 'text-red-700 dark:text-red-400',
-  missing_left: 'text-amber-700 dark:text-amber-400',
-  missing_right: 'text-amber-700 dark:text-amber-400',
+  equal: 'text-success',
+  different: 'text-destructive',
+  missing_left: 'text-warning',
+  missing_right: 'text-warning',
   both_missing: 'text-muted-foreground',
 };
 export const ROW_TONE: Record<CellState, string> = {
   equal: '',
-  different: 'bg-destructive/5',
-  missing_left: 'bg-amber-500/5',
-  missing_right: 'bg-amber-500/5',
+  different: 'bg-destructive/10',
+  missing_left: 'bg-warning/10',
+  missing_right: 'bg-warning/10',
   both_missing: '',
 };
 

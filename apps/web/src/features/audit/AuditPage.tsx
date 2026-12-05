@@ -184,7 +184,7 @@ function FiltersForm({
         </Button>
       </div>
       {badRange && (
-        <p id={`${id}-range`} role="alert" className="text-sm text-red-700 sm:col-span-3 dark:text-red-400">
+        <p id={`${id}-range`} role="alert" className="text-sm text-destructive sm:col-span-3">
           {t('audit.badRange')}
         </p>
       )}

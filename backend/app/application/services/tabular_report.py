@@ -1,8 +1,8 @@
 """Pure-Python RTL OOXML (.xlsx) and UTF-8-BOM CSV report serializer (SRS FR-12/FR-13).
 
-Uses only the Python standard library (``csv``, ``io``, ``zipfile``, ``xml.sax.saxutils``) and
-domain cell references, keeping ``app.application`` 100% independent of infrastructure and avoiding
-``xlsxwriter`` / ``pandas.to_excel`` / ``openpyxl.save`` (ADR-025, ADR-038).
+Uses only the Python standard library (``csv``, ``io``, ``math``, ``zipfile``, ``xml.sax.saxutils``)
+and domain cell references, keeping ``app.application`` 100% independent of infrastructure and
+avoiding ``xlsxwriter`` / ``pandas.to_excel`` / ``openpyxl.save`` (ADR-025, ADR-038).
 Strings starting with formula metacharacters (``= + - @ \\t \\r``) are neutralised in CSV and
 written as ``inlineStr`` in XLSX so exported reports never execute formulas in Excel (Test L).
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import zipfile
 from collections.abc import Sequence
 from typing import Any
@@ -32,8 +33,10 @@ def sanitize_csv_cell(val: Any) -> Any:
         return ""
     if isinstance(val, bool):
         return "true" if val else "false"
-    if isinstance(val, int | float):
+    if isinstance(val, int):
         return val
+    if isinstance(val, float):
+        return val if math.isfinite(val) else str(val)
     text = str(val)
     if text and text[0] in _DANGEROUS_PREFIXES:
         return f"'{text}"
@@ -69,45 +72,91 @@ def _sanitize_sheet_title(title: str, idx: int, seen: set[str]) -> str:
 
 
 def _styles_xml() -> bytes:
-    """Minimal OOXML stylesheet: style 0 = body cell, style 1 = bold white-on-sapphire header."""
+    """OOXML stylesheet: style 0 = odd row, style 1 = sapphire header, style 2 = zebra even row."""
     ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    align = '<alignment horizontal="right" vertical="center" readingOrder="2"/>'
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<styleSheet xmlns="{ns}">'
         '<fonts count="2">'
-        '<font><sz val="11"/><name val="Calibri"/></font>'
-        '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+        '<font><sz val="11"/><color rgb="FF0B1324"/><name val="Segoe UI"/></font>'
+        '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Segoe UI"/></font>'
         "</fonts>"
-        '<fills count="3">'
+        '<fills count="4">'
         '<fill><patternFill patternType="none"/></fill>'
         '<fill><patternFill patternType="gray125"/></fill>'
-        '<fill><patternFill patternType="solid"><fgColor rgb="FF0F3D8A"/>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF0F4FB8"/>'
+        '<bgColor indexed="64"/></patternFill></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFF4F7FC"/>'
         '<bgColor indexed="64"/></patternFill></fill>'
         "</fills>"
         '<borders count="2">'
         "<border><left/><right/><top/><bottom/><diagonal/></border>"
-        '<border><bottom style="thin"><color rgb="FFD0D8E8"/></bottom>'
-        "<left/><right/><top/><diagonal/></border>"
+        "<border>"
+        '<left style="thin"><color rgb="FFD8E1EE"/></left>'
+        '<right style="thin"><color rgb="FFD8E1EE"/></right>'
+        '<top style="thin"><color rgb="FFD8E1EE"/></top>'
+        '<bottom style="thin"><color rgb="FFD8E1EE"/></bottom>'
+        "<diagonal/></border>"
         "</borders>"
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="2">'
-        '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
-        '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" '
-        'applyFont="1" applyFill="1" applyBorder="1"/>'
-        "</cellXfs>"
+        '<cellXfs count="3">'
+        + "".join(
+            f'<xf numFmtId="0" fontId="{font}" fillId="{fill}" borderId="1" xfId="0" '
+            f'applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">{align}</xf>'
+            for font, fill in ((0, 0), (1, 2), (0, 3))
+        )
+        + "</cellXfs>"
         "</styleSheet>"
     ).encode()
+
+
+def _cols_xml(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
+    col_count = max(
+        len(headers),
+        max((len(r) for r in rows[:200]), default=0),
+    )
+    if col_count == 0:
+        return ""
+    widths = [max(12, len(str(headers[i])) + 6) if i < len(headers) else 14 for i in range(col_count)]
+    for row in rows[:500]:
+        for c_idx, val in enumerate(row):
+            if c_idx >= col_count or val is None:
+                continue
+            first_line = str(val).split("\n", 1)[0]
+            widths[c_idx] = max(widths[c_idx], len(first_line) + 5)
+    parts = [
+        f'<col min="{idx}" max="{idx}" width="{min(54, max(12, w))}" customWidth="1"/>'
+        for idx, w in enumerate(widths, start=1)
+    ]
+    return f"<cols>{''.join(parts)}</cols>"
 
 
 def _sheet_xml(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> bytes:
     all_rows: list[Sequence[Any]] = [headers, *rows]
     row_parts: list[str] = []
+    max_col = max(len(headers), max((len(r) for r in rows[:50]), default=0), 1)
+
     for r_idx, row_vals in enumerate(all_rows, start=1):
-        style_attr = ' s="1"' if r_idx == 1 else ' s="0"'
+        if r_idx == 1:
+            style_attr = ' s="1"'
+            ht_attr = ' ht="25" customHeight="1"'
+        elif r_idx % 2 == 1:
+            style_attr = ' s="2"'
+            ht_attr = ' ht="20" customHeight="1"'
+        else:
+            style_attr = ' s="0"'
+            ht_attr = ' ht="20" customHeight="1"'
+
         cells: list[str] = []
         for c_idx, val in enumerate(row_vals, start=1):
             ref = f"{column_letter(c_idx)}{r_idx}"
-            if isinstance(val, int | float) and not isinstance(val, bool):
+            is_num = (
+                isinstance(val, int | float)
+                and not isinstance(val, bool)
+                and (isinstance(val, int) or math.isfinite(val))
+            )
+            if is_num:
                 cells.append(f'<c r="{ref}"{style_attr}><v>{val}</v></c>')
             else:
                 sval = (
@@ -120,12 +169,28 @@ def _sheet_xml(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> bytes:
                         f'<c r="{ref}"{style_attr} t="inlineStr"><is>'
                         f'<t xml:space="preserve">{_clean_xml(sval)}</t></is></c>'
                     )
-        row_parts.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+                elif r_idx == 1:
+                    cells.append(f'<c r="{ref}"{style_attr} t="inlineStr"><is><t/></is></c>')
+        row_parts.append(f'<row r="{r_idx}"{ht_attr}>{"".join(cells)}</row>')
+
+    cols_block = _cols_xml(headers, rows)
+    pane = (
+        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+        if len(all_rows) > 1
+        else ""
+    )
+    autofilter = (
+        f'<autoFilter ref="A1:{column_letter(max_col)}{len(all_rows)}"/>'
+        if headers and len(all_rows) > 1
+        else ""
+    )
     body = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>'
+        f'<sheetViews><sheetView rightToLeft="1" workbookViewId="0">{pane}</sheetView></sheetViews>'
+        f"{cols_block}"
         f"<sheetData>{''.join(row_parts)}</sheetData>"
+        f"{autofilter}"
         "</worksheet>"
     )
     return body.encode("utf-8")
@@ -137,7 +202,6 @@ def build_xlsx_bytes(sections: Sequence[ReportSection]) -> bytes:
     ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
-    ns_ct = "http://schemas.openxmlformats.org/content-types"
     ns_ct = "http://schemas.openxmlformats.org/package/2006/content-types"
 
     overrides = [

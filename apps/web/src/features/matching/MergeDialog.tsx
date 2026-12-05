@@ -239,7 +239,7 @@ export function MergeDialog({
                                 />
                               )}
                               {needs && !chosen && (
-                                <p className="text-xs font-medium text-red-700 dark:text-red-400">
+                                <p className="text-xs font-medium text-destructive">
                                   {t('merge.choose')}
                                 </p>
                               )}

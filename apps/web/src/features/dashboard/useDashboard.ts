@@ -10,6 +10,10 @@ export function useWorkspaceDashboard(workspaceId: string | null) {
   return useQuery({
     queryKey: ['dashboard', workspaceId],
     enabled: Boolean(workspaceId),
+    // Dashboard KPIs must reflect edits/runs immediately when returning to the page;
+    // the global 10s staleTime would otherwise serve stale numbers.
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async ({ signal }): Promise<WorkspaceDashboardDto> =>
       (
         await getWorkspaceDashboard({

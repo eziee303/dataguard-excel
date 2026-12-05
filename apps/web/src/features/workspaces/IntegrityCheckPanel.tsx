@@ -58,7 +58,7 @@ export function IntegrityCheckPanel({ jobId }: { jobId: string }) {
         <div className="space-y-1">
           <p className="flex items-center gap-2 font-medium">
             {result.ok ? (
-              <CircleCheck className="size-4 text-emerald-600" aria-hidden />
+              <CircleCheck className="size-4 text-success" aria-hidden />
             ) : (
               <CircleX className="size-4 text-destructive" aria-hidden />
             )}

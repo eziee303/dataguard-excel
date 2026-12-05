@@ -9,15 +9,18 @@ candidates and groups.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
-import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
-from xml.sax.saxutils import escape as xml_escape
 
+from app.application.services.tabular_report import (
+    CSV_MEDIA_TYPE,
+    XLSX_MEDIA_TYPE,
+    ReportSection,
+    build_csv_bytes,
+    build_xlsx_bytes,
+)
 from app.application.use_cases.quality_common import (
     MAX_STORED_RESULTS,
     READY_STATUSES,
@@ -94,7 +97,6 @@ from app.domain.rules.matching import (
     suggested_role,
 )
 from app.domain.rules.validation import cell_text
-from app.domain.value_objects.cell import column_letter
 
 KIND = "matching"
 FULL_COMPARE_LIMIT = 1_000_000  # all-to-all comparison without blocking up to 1M pairs
@@ -965,92 +967,6 @@ class MatchingService:
             )
         return l_labels, r_labels, self._paginate(items, page)
 
-    @staticmethod
-    def _build_report_xlsx(sections: Sequence[tuple[str, list[str], list[list[Any]]]]) -> bytes:
-        def clean_xml(text: str) -> str:
-            safe = "".join(ch for ch in text if ch in ("\t", "\n", "\r") or ord(ch) >= 0x20)
-            return xml_escape(safe, {'"': "&quot;"})
-
-        def sheet_xml(hdr: list[str], rows: list[list[Any]]) -> bytes:
-            all_rows: list[Sequence[Any]] = [hdr, *rows]
-            row_parts: list[str] = []
-            for r_idx, row_vals in enumerate(all_rows, start=1):
-                cells: list[str] = []
-                for c_idx, val in enumerate(row_vals, start=1):
-                    ref = f"{column_letter(c_idx)}{r_idx}"
-                    if isinstance(val, int | float) and not isinstance(val, bool):
-                        cells.append(f'<c r="{ref}"><v>{val}</v></c>')
-                    else:
-                        sval = "" if val is None else str(val)
-                        if sval:
-                            cells.append(
-                                f'<c r="{ref}" t="inlineStr"><is>'
-                                f'<t xml:space="preserve">{clean_xml(sval)}</t></is></c>'
-                            )
-                row_parts.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
-            body = (
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>'
-                f"<sheetData>{''.join(row_parts)}</sheetData>"
-                "</worksheet>"
-            )
-            return body.encode("utf-8")
-
-        ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-        ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-        ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
-        ns_ct = "http://schemas.openxmlformats.org/package/2006/content-types"
-
-        overrides = [
-            '<Override PartName="/xl/workbook.xml" '
-            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
-        ]
-        wb_sheets: list[str] = []
-        wb_rels: list[str] = []
-        for idx, (title, _hdr, _rows) in enumerate(sections, start=1):
-            overrides.append(
-                f'<Override PartName="/xl/worksheets/sheet{idx}.xml" '
-                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-            )
-            wb_sheets.append(f'<sheet name="{clean_xml(title[:31])}" sheetId="{idx}" r:id="rId{idx}"/>')
-            wb_rels.append(
-                f'<Relationship Id="rId{idx}" Type="{ns_rel}/worksheet" Target="worksheets/sheet{idx}.xml"/>'
-            )
-
-        rel_ct = "application/vnd.openxmlformats-package.relationships+xml"
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr(
-                "[Content_Types].xml",
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                f'<Types xmlns="{ns_ct}">'
-                f'<Default Extension="rels" ContentType="{rel_ct}"/>'
-                '<Default Extension="xml" ContentType="application/xml"/>'
-                f"{''.join(overrides)}</Types>",
-            )
-            zf.writestr(
-                "_rels/.rels",
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                f'<Relationships xmlns="{ns_pkg}">'
-                f'<Relationship Id="rId1" Type="{ns_rel}/officeDocument" Target="xl/workbook.xml"/>'
-                "</Relationships>",
-            )
-            zf.writestr(
-                "xl/workbook.xml",
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                f'<workbook xmlns="{ns_main}" xmlns:r="{ns_rel}">'
-                f"<sheets>{''.join(wb_sheets)}</sheets></workbook>",
-            )
-            zf.writestr(
-                "xl/_rels/workbook.xml.rels",
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                f'<Relationships xmlns="{ns_pkg}">{"".join(wb_rels)}</Relationships>',
-            )
-            for idx, (_title, hdr, rows) in enumerate(sections, start=1):
-                zf.writestr(f"xl/worksheets/sheet{idx}.xml", sheet_xml(hdr, rows))
-        return buf.getvalue()
-
     def run_report_export(
         self,
         workspace_id: str,
@@ -1112,14 +1028,10 @@ class MatchingService:
                 "left_only": (a_only_hdr, a_only_rows),
                 "right_only": (b_only_hdr, b_only_rows),
             }[chosen_side]
-            sbuf = io.StringIO()
-            writer = csv.writer(sbuf)
-            writer.writerow(hdr)
-            writer.writerows(rows)
-            payload = ("\ufeff" + sbuf.getvalue()).encode("utf-8")
-            return payload, f"matching-{chosen_side}-{run_id}.csv", "text/csv; charset=utf-8"
+            payload = build_csv_bytes(hdr, rows)
+            return payload, f"matching-{chosen_side}-{run_id}.csv", CSV_MEDIA_TYPE
 
-        sections: list[tuple[str, list[str], list[list[Any]]]] = []
+        sections: list[ReportSection] = []
         if side in ("all", "matched"):
             sections.append(("متطابقة", matched_hdr, matched_rows))
         if side in ("all", "left_only"):
@@ -1131,9 +1043,9 @@ class MatchingService:
 
         suffix = side if side != "all" else "report"
         return (
-            self._build_report_xlsx(sections),
+            build_xlsx_bytes(sections),
             f"matching-{suffix}-{run_id}.xlsx",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            XLSX_MEDIA_TYPE,
         )
 
     def get_group(self, workspace_id: str, group_id: str) -> GroupDetail:

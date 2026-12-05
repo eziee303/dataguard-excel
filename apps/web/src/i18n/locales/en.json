@@ -119,6 +119,7 @@
       "schemaCurrent": "Schema up to date ({{rev}})",
       "interrupted": "Interrupted jobs from a previous run: {{count}}",
       "goToFiles": "Go to workspace files",
+      "goToDashboard": "Open dashboard",
       "abortedSaves": "Interrupted saves safely aborted: {{count}}",
       "interruptedImports": "Interrupted imports: {{count}}"
     },

@@ -93,6 +93,9 @@ export function App() {
             onOpenFiles={() => {
               setPage('files');
             }}
+            onOpenDashboard={() => {
+              setPage('dashboard');
+            }}
           />
         ) : page === 'files' ? (
           <FilesPage

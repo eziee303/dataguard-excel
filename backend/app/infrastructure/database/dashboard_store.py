@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true, tuple_
 from sqlalchemy.orm import Session
 
 from app.domain.entities.audit import AuditEntry, AuditFilter
@@ -65,31 +66,119 @@ def _decode_cell_str(raw_json: str | None) -> str:
     return str(parsed)
 
 
-def _latest_completed_validation_run(session: Session) -> ValidationRunRow | None:
-    return session.execute(
-        select(ValidationRunRow)
-        .where(ValidationRunRow.status == RunStatus.COMPLETED.value)
-        .order_by(ValidationRunRow.started_at.desc(), ValidationRunRow.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+def _active_sheet_ids(session: Session) -> list[str]:
+    return [
+        str(sid)
+        for sid in session.execute(
+            select(WorksheetRow.id)
+            .join(SourceFileRow, WorksheetRow.source_file_id == SourceFileRow.id)
+            .where(SourceFileRow.removed_at.is_(None))
+        ).scalars()
+    ]
 
 
-def _latest_completed_cleaning_run(session: Session) -> CleaningRunRow | None:
-    return session.execute(
-        select(CleaningRunRow)
-        .where(CleaningRunRow.status == RunStatus.COMPLETED.value)
-        .order_by(CleaningRunRow.started_at.desc(), CleaningRunRow.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+def _scope_sheets(scope_json: str, active_set: set[str], sheet_to_file: dict[str, str]) -> set[str]:
+    try:
+        scope = json.loads(scope_json)
+    except (ValueError, TypeError):
+        return set(active_set)
+    if not isinstance(scope, dict):
+        return set(active_set)
+    ws_ids = [str(x) for x in scope.get("worksheetIds", []) if x]
+    if ws_ids:
+        return set(ws_ids) & active_set
+    file_ids = {str(x) for x in scope.get("fileIds", []) if x}
+    if file_ids:
+        return {sid for sid in active_set if sheet_to_file.get(sid) in file_ids}
+    return set(active_set)
 
 
-def _latest_completed_matching_run(session: Session) -> MatchingRunRow | None:
-    return session.execute(
-        select(MatchingRunRow)
-        .where(MatchingRunRow.status == RunStatus.COMPLETED.value)
-        .order_by(MatchingRunRow.started_at.desc(), MatchingRunRow.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+def _active_quality_run_pairs(
+    session: Session,
+    model: type[ValidationRunRow] | type[CleaningRunRow],
+    active_sheets: Sequence[str],
+    sheet_to_file: dict[str, str],
+) -> tuple[Any | None, list[tuple[str, str]], int]:
+    """Map each active worksheet to its newest completed run so per-file runs coexist cleanly."""
+    active_set = set(active_sheets)
+    runs: list[Any] = list(
+        session.execute(
+            select(model)
+            .where(model.status == RunStatus.COMPLETED.value)
+            .order_by(model.started_at.desc(), model.id.desc())
+        ).scalars()
+    )
+    latest_run = runs[0] if runs else None
+    if not active_set or not runs:
+        return latest_run, [], 0
+
+    assigned: dict[str, str] = {}
+    contributing_runs: set[str] = set()
+    scanned_cells = 0
+    for r in runs:
+        covered = _scope_sheets(r.scope_json, active_set, sheet_to_file)
+        newly_assigned = [sid for sid in covered if sid not in assigned]
+        if newly_assigned:
+            for sid in newly_assigned:
+                assigned[sid] = str(r.id)
+            contributing_runs.add(str(r.id))
+        if len(assigned) == len(active_set):
+            break
+
+    for r in runs:
+        if str(r.id) in contributing_runs:
+            try:
+                stats = json.loads(r.stats_json)
+            except (ValueError, TypeError):
+                stats = {}
+            if isinstance(stats, dict) and isinstance(stats.get("cells"), int):
+                scanned_cells += int(stats["cells"])
+
+    pairs = [(rid, sid) for sid, rid in assigned.items()]
+    return latest_run, pairs, scanned_cells
+
+
+def _active_matching_runs(
+    session: Session,
+    active_sheets: Sequence[str],
+) -> tuple[MatchingRunRow | None, list[MatchingRunRow], set[str]]:
+    """Select the newest completed matching run per active (source_sheet, target_sheet) pair."""
+    active_set = set(active_sheets)
+    all_runs = list(
+        session.execute(
+            select(MatchingRunRow)
+            .where(MatchingRunRow.status == RunStatus.COMPLETED.value)
+            .order_by(MatchingRunRow.started_at.desc(), MatchingRunRow.id.desc())
+        ).scalars()
+    )
+    if not active_set:
+        return None, [], set()
+
+    selected: list[MatchingRunRow] = []
+    self_run_ids: set[str] = set()
+    seen_pairs: set[tuple[str, str | None]] = set()
+    for mr in all_runs:
+        try:
+            snap = json.loads(mr.profile_snapshot_json)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(snap, dict):
+            continue
+        src = str(snap.get("sourceWorksheetId") or "")
+        tgt_raw = snap.get("targetWorksheetId")
+        tgt = str(tgt_raw) if tgt_raw else None
+        if src not in active_set or (tgt is not None and tgt not in active_set):
+            continue
+        pair_key = (src, tgt)
+        if pair_key in seen_pairs:
+            continue
+        seen_pairs.add(pair_key)
+        selected.append(mr)
+        if tgt is None:
+            self_run_ids.add(mr.id)
+
+    latest = selected[0] if selected else None
+    return latest, selected, self_run_ids
 
 
 class SqliteDashboardRepository:
@@ -132,6 +221,7 @@ class SqliteDashboardRepository:
                 else []
             )
             sheet_ids = [sh.id for sh in sheets]
+            sheet_to_file = {sh.id: sh.source_file_id for sh in sheets}
             cols_per_sheet: dict[str, int] = {}
             if sheet_ids:
                 for sid, cnt in s.execute(
@@ -148,17 +238,15 @@ class SqliteDashboardRepository:
                 int(sh.record_count) * cols_per_sheet.get(sh.id, int(sh.max_col)) for sh in sheets
             )
 
-            # 2. Validation metrics (latest completed run)
-            v_run = _latest_completed_validation_run(s)
+            # 2. Validation metrics across active worksheets
+            v_run, v_pairs, v_scanned = _active_quality_run_pairs(
+                s, ValidationRunRow, sheet_ids, sheet_to_file
+            )
             critical_errors = warnings = infos = 0
             open_issues = resolved_issues = ignored_issues = 0
             missing_values = invalid_values = incomplete_names = 0
             file_open_issues: dict[str, int] = {}
-            scanned_from_runs = 0
-            if v_run is not None:
-                v_stats = json.loads(v_run.stats_json)
-                if isinstance(v_stats, dict) and isinstance(v_stats.get("cells"), int):
-                    scanned_from_runs = max(scanned_from_runs, int(v_stats["cells"]))
+            if v_pairs:
                 for sev, st, rtype, fid, cnt in s.execute(
                     select(
                         ValidationIssueRow.severity,
@@ -167,7 +255,7 @@ class SqliteDashboardRepository:
                         ValidationIssueRow.source_file_id,
                         func.count(ValidationIssueRow.id),
                     )
-                    .where(ValidationIssueRow.run_id == v_run.id)
+                    .where(tuple_(ValidationIssueRow.run_id, ValidationIssueRow.worksheet_id).in_(v_pairs))
                     .group_by(
                         ValidationIssueRow.severity,
                         ValidationIssueRow.status,
@@ -198,7 +286,7 @@ class SqliteDashboardRepository:
                     elif st == "ignored":
                         ignored_issues += n
 
-            # Also include column-level empty cell stats when no empty_cell validation rule has run yet
+            # Include column-level empty cell count when no empty/required validation rule found missing cells
             if missing_values == 0 and sheet_ids:
                 col_empty = 0
                 for raw_stats in s.execute(
@@ -213,23 +301,20 @@ class SqliteDashboardRepository:
                             col_empty += int(st_obj["emptyCount"])
                 missing_values = col_empty
 
-            # 3. Cleaning metrics (latest completed run)
-            c_run = _latest_completed_cleaning_run(s)
+            # 3. Cleaning metrics across active worksheets
+            c_run, c_pairs, c_scanned = _active_quality_run_pairs(s, CleaningRunRow, sheet_ids, sheet_to_file)
             total_proposals = pending_proposals = approved_proposals = applied_proposals = (
                 rejected_proposals
             ) = 0
             file_pending_proposals: dict[str, int] = {}
-            if c_run is not None:
-                c_stats = json.loads(c_run.stats_json)
-                if isinstance(c_stats, dict) and isinstance(c_stats.get("cells"), int):
-                    scanned_from_runs = max(scanned_from_runs, int(c_stats["cells"]))
+            if c_pairs:
                 for st, fid, cnt in s.execute(
                     select(
                         CleaningProposalRow.status,
                         CleaningProposalRow.source_file_id,
                         func.count(CleaningProposalRow.id),
                     )
-                    .where(CleaningProposalRow.run_id == c_run.id)
+                    .where(tuple_(CleaningProposalRow.run_id, CleaningProposalRow.worksheet_id).in_(c_pairs))
                     .group_by(CleaningProposalRow.status, CleaningProposalRow.source_file_id)
                 ):
                     n = int(cnt)
@@ -247,34 +332,11 @@ class SqliteDashboardRepository:
                     elif st == "rejected":
                         rejected_proposals += n
 
-            total_scanned_cells = max(sheet_cells, scanned_from_runs)
+            total_scanned_cells = max(sheet_cells, v_scanned, c_scanned) if active_files else 0
 
-            # 4. Matching & duplicates metrics (across latest completed self-match + cross-match runs)
-            completed_m_runs = list(
-                s.execute(
-                    select(MatchingRunRow)
-                    .where(MatchingRunRow.status == RunStatus.COMPLETED.value)
-                    .order_by(MatchingRunRow.started_at.desc(), MatchingRunRow.id.desc())
-                ).scalars()
-            )
-            m_run = completed_m_runs[0] if completed_m_runs else None
-            # Keep the latest self-match run AND latest cross-sheet run so neither hides the other
-            selected_m_ids: list[str] = []
-            seen_self = False
-            seen_cross = False
-            self_run_ids: set[str] = set()
-            for mr in completed_m_runs:
-                snap = json.loads(mr.profile_snapshot_json)
-                is_self = isinstance(snap, dict) and snap.get("targetWorksheetId") is None
-                if is_self and not seen_self:
-                    seen_self = True
-                    selected_m_ids.append(mr.id)
-                    self_run_ids.add(mr.id)
-                elif not is_self and not seen_cross:
-                    seen_cross = True
-                    selected_m_ids.append(mr.id)
-                if seen_self and seen_cross:
-                    break
+            # 4. Matching & duplicates metrics across active worksheet pairs
+            m_run, selected_m_runs, self_run_ids = _active_matching_runs(s, sheet_ids)
+            selected_m_ids = [mr.id for mr in selected_m_runs]
 
             potential_duplicates = exact_matches = similarity_matches = unresolved_conflicts = 0
             open_match_groups = decided_match_groups = 0
@@ -320,17 +382,23 @@ class SqliteDashboardRepository:
             )
             v_runs_cnt = int(
                 s.execute(
-                    select(func.count(ValidationRunRow.id)).where(ValidationRunRow.status == "completed")
+                    select(func.count(ValidationRunRow.id)).where(
+                        ValidationRunRow.status.in_(("completed", "superseded"))
+                    )
                 ).scalar_one()
             )
             c_runs_cnt = int(
                 s.execute(
-                    select(func.count(CleaningRunRow.id)).where(CleaningRunRow.status == "completed")
+                    select(func.count(CleaningRunRow.id)).where(
+                        CleaningRunRow.status.in_(("completed", "superseded"))
+                    )
                 ).scalar_one()
             )
             m_runs_cnt = int(
                 s.execute(
-                    select(func.count(MatchingRunRow.id)).where(MatchingRunRow.status == "completed")
+                    select(func.count(MatchingRunRow.id)).where(
+                        MatchingRunRow.status.in_(("completed", "superseded"))
+                    )
                 ).scalar_one()
             )
             executed_operations = mutation_ops + v_runs_cnt + c_runs_cnt + m_runs_cnt
@@ -341,6 +409,7 @@ class SqliteDashboardRepository:
                     .where(
                         OperationItemRow.status.in_(("applied", "committed")),
                         OperationRow.history_state == "done",
+                        OperationItemRow.source_file_id.in_(active_file_ids) if active_file_ids else true(),
                     )
                 ).scalar_one()
             )
@@ -453,27 +522,33 @@ class SqliteDashboardRepository:
         limit: int = 50_000,
     ) -> list[ValidationReportRow]:
         with self._db(workspace_id).read() as s:
-            if run_id is not None:
-                run = s.get(ValidationRunRow, run_id)
-                if run is None:
-                    raise NotFoundError("validation run not found", {"runId": run_id})
-                if run.status != RunStatus.COMPLETED.value:
-                    raise RunNotReadyError("validation run is not ready", {"runId": run_id})
-                target_run_id = run.id
-            else:
-                latest = _latest_completed_validation_run(s)
-                if latest is None:
-                    return []
-                target_run_id = latest.id
-
             q = (
                 select(ValidationIssueRow, SourceFileRow.display_name, WorksheetRow.original_name)
                 .join(SourceFileRow, ValidationIssueRow.source_file_id == SourceFileRow.id)
                 .join(WorksheetRow, ValidationIssueRow.worksheet_id == WorksheetRow.id)
-                .where(ValidationIssueRow.run_id == target_run_id)
-                .order_by(ValidationIssueRow.seq.asc())
-                .limit(limit)
             )
+            if run_id is not None:
+                run = s.get(ValidationRunRow, run_id)
+                if run is None:
+                    raise NotFoundError("validation run not found", {"runId": run_id})
+                if run.status not in (RunStatus.COMPLETED.value, RunStatus.SUPERSEDED.value):
+                    raise RunNotReadyError("validation run is not ready", {"runId": run_id})
+                q = q.where(ValidationIssueRow.run_id == run.id)
+            else:
+                sheets = list(
+                    s.execute(
+                        select(WorksheetRow)
+                        .join(SourceFileRow, WorksheetRow.source_file_id == SourceFileRow.id)
+                        .where(SourceFileRow.removed_at.is_(None))
+                    ).scalars()
+                )
+                sheet_ids = [sh.id for sh in sheets]
+                sheet_to_file = {sh.id: sh.source_file_id for sh in sheets}
+                _v_run, pairs, _ = _active_quality_run_pairs(s, ValidationRunRow, sheet_ids, sheet_to_file)
+                if not pairs:
+                    return []
+                q = q.where(tuple_(ValidationIssueRow.run_id, ValidationIssueRow.worksheet_id).in_(pairs))
+
             if filt is not None:
                 if filt.severity is not None:
                     q = q.where(ValidationIssueRow.severity == filt.severity)
@@ -483,11 +558,13 @@ class SqliteDashboardRepository:
                     q = q.where(ValidationIssueRow.worksheet_id == filt.worksheet_id)
                 if filt.status is not None:
                     q = q.where(ValidationIssueRow.status == filt.status)
+
+            q = q.order_by(ValidationIssueRow.run_id.desc(), ValidationIssueRow.seq.asc()).limit(limit)
             out: list[ValidationReportRow] = []
-            for issue, fname, sname in s.execute(q):
+            for idx, (issue, fname, sname) in enumerate(s.execute(q), start=1):
                 out.append(
                     ValidationReportRow(
-                        seq=issue.seq,
+                        seq=idx if run_id is None else issue.seq,
                         file_name=str(fname),
                         sheet_name=str(sname),
                         cell_ref=issue.cell_ref or "",
@@ -510,27 +587,33 @@ class SqliteDashboardRepository:
         limit: int = 50_000,
     ) -> list[CleaningReportRow]:
         with self._db(workspace_id).read() as s:
-            if run_id is not None:
-                run = s.get(CleaningRunRow, run_id)
-                if run is None:
-                    raise NotFoundError("cleaning run not found", {"runId": run_id})
-                if run.status != RunStatus.COMPLETED.value:
-                    raise RunNotReadyError("cleaning run is not ready", {"runId": run_id})
-                target_run_id = run.id
-            else:
-                latest = _latest_completed_cleaning_run(s)
-                if latest is None:
-                    return []
-                target_run_id = latest.id
-
             q = (
                 select(CleaningProposalRow, SourceFileRow.display_name, WorksheetRow.original_name)
                 .join(SourceFileRow, CleaningProposalRow.source_file_id == SourceFileRow.id)
                 .join(WorksheetRow, CleaningProposalRow.worksheet_id == WorksheetRow.id)
-                .where(CleaningProposalRow.run_id == target_run_id)
-                .order_by(CleaningProposalRow.seq.asc())
-                .limit(limit)
             )
+            if run_id is not None:
+                run = s.get(CleaningRunRow, run_id)
+                if run is None:
+                    raise NotFoundError("cleaning run not found", {"runId": run_id})
+                if run.status not in (RunStatus.COMPLETED.value, RunStatus.SUPERSEDED.value):
+                    raise RunNotReadyError("cleaning run is not ready", {"runId": run_id})
+                q = q.where(CleaningProposalRow.run_id == run.id)
+            else:
+                sheets = list(
+                    s.execute(
+                        select(WorksheetRow)
+                        .join(SourceFileRow, WorksheetRow.source_file_id == SourceFileRow.id)
+                        .where(SourceFileRow.removed_at.is_(None))
+                    ).scalars()
+                )
+                sheet_ids = [sh.id for sh in sheets]
+                sheet_to_file = {sh.id: sh.source_file_id for sh in sheets}
+                _c_run, pairs, _ = _active_quality_run_pairs(s, CleaningRunRow, sheet_ids, sheet_to_file)
+                if not pairs:
+                    return []
+                q = q.where(tuple_(CleaningProposalRow.run_id, CleaningProposalRow.worksheet_id).in_(pairs))
+
             if filt is not None:
                 if filt.status is not None:
                     q = q.where(CleaningProposalRow.status == filt.status)
@@ -540,13 +623,15 @@ class SqliteDashboardRepository:
                     q = q.where(CleaningProposalRow.worksheet_id == filt.worksheet_id)
                 if filt.rule_type is not None:
                     q = q.where(CleaningProposalRow.applied_rules_json.contains(f'"{filt.rule_type}"'))
+
+            q = q.order_by(CleaningProposalRow.run_id.desc(), CleaningProposalRow.seq.asc()).limit(limit)
             out: list[CleaningReportRow] = []
-            for prop, fname, sname in s.execute(q):
+            for idx, (prop, fname, sname) in enumerate(s.execute(q), start=1):
                 rules_raw = json.loads(prop.applied_rules_json)
                 rules = tuple(str(r) for r in rules_raw) if isinstance(rules_raw, list) else ()
                 out.append(
                     CleaningReportRow(
-                        seq=prop.seq,
+                        seq=idx if run_id is None else prop.seq,
                         file_name=str(fname),
                         sheet_name=str(sname),
                         cell_ref=prop.cell_ref,
@@ -570,12 +655,11 @@ class SqliteDashboardRepository:
                 run = s.get(MatchingRunRow, run_id)
                 if run is None:
                     raise NotFoundError("matching run not found", {"runId": run_id})
-                if run.status != RunStatus.COMPLETED.value:
+                if run.status not in (RunStatus.COMPLETED.value, RunStatus.SUPERSEDED.value):
                     raise RunNotReadyError("matching run is not ready", {"runId": run_id})
                 runs = [run]
             else:
-                latest = _latest_completed_matching_run(s)
-                runs = [latest] if latest is not None else []
+                _, runs, _ = _active_matching_runs(s, _active_sheet_ids(s))
             if not runs:
                 return []
 
@@ -587,19 +671,23 @@ class SqliteDashboardRepository:
             ):
                 sheet_labels[str(sid)] = f"{fname} / {sname}"
 
-            target_run = runs[0]
-            snap = json.loads(target_run.profile_snapshot_json)
-            src_id = str(snap.get("sourceWorksheetId", "")) if isinstance(snap, dict) else ""
-            tgt_id_raw = snap.get("targetWorksheetId") if isinstance(snap, dict) else None
-            tgt_id = str(tgt_id_raw) if tgt_id_raw else src_id
-            src_label = sheet_labels.get(src_id, src_id)
-            tgt_label = sheet_labels.get(tgt_id, tgt_id)
+            run_labels: dict[str, tuple[str, str]] = {}
+            for mr in runs:
+                snap = json.loads(mr.profile_snapshot_json)
+                src_id = str(snap.get("sourceWorksheetId", "")) if isinstance(snap, dict) else ""
+                tgt_id_raw = snap.get("targetWorksheetId") if isinstance(snap, dict) else None
+                tgt_id = str(tgt_id_raw) if tgt_id_raw else src_id
+                run_labels[mr.id] = (
+                    sheet_labels.get(src_id, src_id),
+                    sheet_labels.get(tgt_id, tgt_id),
+                )
 
+            run_ids = [mr.id for mr in runs]
             groups = list(
                 s.execute(
                     select(MatchGroupRow)
-                    .where(MatchGroupRow.run_id == target_run.id)
-                    .order_by(MatchGroupRow.seq.asc())
+                    .where(MatchGroupRow.run_id.in_(run_ids))
+                    .order_by(MatchGroupRow.run_id.desc(), MatchGroupRow.seq.asc())
                     .limit(limit)
                 ).scalars()
             )
@@ -610,29 +698,32 @@ class SqliteDashboardRepository:
                         MatchCandidateRow.group_id,
                         MatchCandidateRow.left_row,
                         MatchCandidateRow.right_row,
-                    ).where(MatchCandidateRow.run_id == target_run.id, MatchCandidateRow.seq == 1)
+                    ).where(MatchCandidateRow.run_id.in_(run_ids), MatchCandidateRow.seq == 1)
                 ):
                     top_pair[str(gid)] = f"{lrow} ↔ {rrow}"
 
-            return [
-                DuplicateReportRow(
-                    seq=g.seq,
-                    run_id=g.run_id,
-                    source_label=src_label,
-                    target_label=tgt_label,
-                    group_type=g.group_type,
-                    classification=g.classification,
-                    max_score=round(float(g.max_score), 1),
-                    min_pair_score=round(float(g.min_pair_score), 1),
-                    left_count=g.left_count,
-                    right_count=g.right_count,
-                    candidate_count=g.candidate_count,
-                    top_pair_rows=top_pair.get(g.id, ""),
-                    status=g.status,
-                    reason=g.status_reason or "",
+            out: list[DuplicateReportRow] = []
+            for idx, g in enumerate(groups, start=1):
+                src_label, tgt_label = run_labels.get(g.run_id, ("", ""))
+                out.append(
+                    DuplicateReportRow(
+                        seq=idx if run_id is None else g.seq,
+                        run_id=g.run_id,
+                        source_label=src_label,
+                        target_label=tgt_label,
+                        group_type=g.group_type,
+                        classification=g.classification,
+                        max_score=round(float(g.max_score), 1),
+                        min_pair_score=round(float(g.min_pair_score), 1),
+                        left_count=g.left_count,
+                        right_count=g.right_count,
+                        candidate_count=g.candidate_count,
+                        top_pair_rows=top_pair.get(g.id, ""),
+                        status=g.status,
+                        reason=g.status_reason or "",
+                    )
                 )
-                for g in groups
-            ]
+            return out
 
     def audit_report_rows(
         self,

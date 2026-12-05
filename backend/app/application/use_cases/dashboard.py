@@ -42,6 +42,37 @@ _RULE_LABELS_AR: dict[str, str] = {
     "invisible_chars": "محارف غير مرئية",
 }
 
+_CLEANING_LABELS_AR: dict[str, str] = {
+    "trim": "حذف المسافات الطرفية",
+    "collapse_spaces": "دمج المسافات المتكررة",
+    "remove_invisible": "إزالة المحارف الخفية",
+    "remove_bidi": "إزالة علامات الاتجاه",
+    "remove_tatweel": "إزالة التطويل",
+    "remove_diacritics": "إزالة التشكيل",
+    "normalize_alef": "توحيد الألف",
+    "normalize_alef_maqsura": "توحيد الألف المقصورة",
+    "normalize_taa_marbuta": "توحيد التاء المربوطة",
+    "normalize_hamza": "توحيد الهمزات",
+    "normalize_persian": "توحيد الحروف الفارسية",
+    "normalize_presentation": "توحيد أشكال العرض",
+    "arabic_digits": "تحويل الأرقام إلى لاتينية",
+    "normalize_punctuation": "توحيد علامات الترقيم",
+    "unify_case": "توحيد حالة الأحرف",
+    "normalize_date": "توحيد صيغة التاريخ",
+    "normalize_phone": "توحيد رقم الهاتف",
+    "value_map": "قاموس استبدال القيم",
+}
+
+_FILE_STATUS_AR: dict[str, str] = {
+    "new": "جديد",
+    "analyzing": "قيد التحليل",
+    "analyzed": "تم التحليل",
+    "has_issues": "به ملاحظات",
+    "processed": "تمت المعالجة",
+    "failed": "فشل",
+    "removed": "أزيل",
+}
+
 _SEVERITY_LABELS_AR: dict[str, str] = {
     "critical": "خطأ حرج",
     "warning": "تحذير",
@@ -59,7 +90,38 @@ _STATUS_LABELS_AR: dict[str, str] = {
     "applied": "مُطبّق",
     "reverted": "تم التراجع",
     "stale": "قديم",
+    "merged": "تم الدمج",
+    "reconciled": "تمت التسوية",
     "kept_both": "الإبقاء على الاثنين",
+    "primary_chosen": "تم اختيار المرجعي",
+}
+
+_GROUP_TYPE_AR: dict[str, str] = {
+    "pair": "زوج متقابل",
+    "one_to_many": "واحد مقابل متعدد",
+    "many_to_one": "متعدد مقابل واحد",
+    "many_to_many": "متعدد مقابل متعدد",
+    "duplicate_cluster": "مجموعة تكرار",
+}
+
+_MATCH_CLASS_AR: dict[str, str] = {
+    "exact": "تطابق تام",
+    "high": "تشابه مرتفع",
+    "medium": "تشابه متوسط",
+    "low": "تشابه منخفض",
+    "conflicting": "متعارض",
+    "none": "غير مطابق",
+}
+
+_AUDIT_RESULT_AR: dict[str, str] = {
+    "success": "نجاح",
+    "failure": "فشل",
+}
+
+_ROLLBACK_AR: dict[str, str] = {
+    "none": "—",
+    "reverted": "تم التراجع",
+    "rolled_back": "أُعيد للخلف",
 }
 
 
@@ -218,7 +280,7 @@ class DashboardService:
             [
                 f.display_name,
                 f.format.upper(),
-                f.status,
+                _FILE_STATUS_AR.get(f.status, f.status),
                 f.version_no,
                 f.worksheet_count,
                 f.record_count,
@@ -283,7 +345,7 @@ class DashboardService:
                 r.row_num,
                 r.original_value,
                 r.proposed_value,
-                "، ".join(r.applied_rules),
+                "، ".join(_CLEANING_LABELS_AR.get(rule, rule) for rule in r.applied_rules),
                 _STATUS_LABELS_AR.get(r.status, r.status),
             ]
             for r in items
@@ -312,8 +374,8 @@ class DashboardService:
                 r.seq,
                 r.source_label,
                 r.target_label,
-                r.group_type,
-                r.classification,
+                _GROUP_TYPE_AR.get(r.group_type, r.group_type),
+                _MATCH_CLASS_AR.get(r.classification, r.classification),
                 r.max_score,
                 r.min_pair_score,
                 r.left_count,
@@ -363,8 +425,8 @@ class DashboardService:
                     ev.old_value or "",
                     ev.new_value or "",
                     ev.reason or "",
-                    ev.result.value,
-                    ev.rollback_status.value,
+                    _AUDIT_RESULT_AR.get(ev.result.value, ev.result.value),
+                    _ROLLBACK_AR.get(ev.rollback_status.value, ev.rollback_status.value),
                     ev.operation_id or "",
                     e.entry_hash,
                 ]
