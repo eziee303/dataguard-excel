@@ -575,7 +575,14 @@ def apply_proposals(
     ws = svc.locate("cleaning_run", run_id)
     svc.open_workspace(ws, write=True)
     result = clean.apply(
-        ws, run_id, body.proposal_ids, body.file_id, tuple(body.acknowledged_risks), revision
+        ws,
+        run_id,
+        body.proposal_ids,
+        body.file_id,
+        tuple(body.acknowledged_risks),
+        revision,
+        output_mode=body.output_mode,
+        column_name=body.column_name,
     )
     response.headers.update(etag(result.operation.revision))
     return ApplyDto.of(result)

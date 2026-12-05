@@ -14,12 +14,15 @@ from app.api.schemas.matching import (
     ApplyTemplateRequest,
     ColumnSuggestionDto,
     ColumnSuggestionListDto,
+    ExportFormatDto,
+    ExportSideDto,
     GroupCountsDto,
     GroupDecisionRequest,
     GroupDetailDto,
     GroupStatusDto,
     GroupTypeDto,
     MatchClassDto,
+    MatchedPairViewDto,
     MatchGroupDto,
     MatchGroupPage,
     MatchingProfileDto,
@@ -30,13 +33,24 @@ from app.api.schemas.matching import (
     MatchingRunRequest,
     MatchingTemplateDto,
     MatchingTemplateListDto,
+    ReportRecordDto,
+    ReportRecordsPageDto,
+    ReportSideDto,
+    RunReportSummaryDto,
     SuggestRequest,
     TemplateMatchDto,
 )
 from app.api.schemas.quality import DeletedDto, RunAccepted
 from app.application.use_cases.matching import MatchingService
 from app.core.config import API_VERSION
-from app.domain.entities.matching import GroupAction, GroupFilter, GroupStatus
+from app.domain.entities.matching import (
+    GroupAction,
+    GroupFilter,
+    GroupStatus,
+    MatchedPairView,
+    ReportRecord,
+    ReportSide,
+)
 from app.domain.interfaces.ports import PageRequest
 from app.domain.rules.matching import GroupType, MatchClass
 
@@ -243,6 +257,74 @@ def list_groups(
 def group_counts(run_id: str, m: MatchingDep, svc: FilesDep) -> GroupCountsDto:
     ws = svc.locate("matching_run", run_id)
     return GroupCountsDto.of(m.group_counts(ws, run_id))
+
+
+@router.get(
+    "/matching/runs/{run_id}/report",
+    response_model=RunReportSummaryDto,
+    operation_id="getMatchingRunReport",
+    tags=["matching"],
+)
+def run_report(run_id: str, m: MatchingDep, svc: FilesDep) -> RunReportSummaryDto:
+    ws = svc.locate("matching_run", run_id)
+    return RunReportSummaryDto.of(m.run_report_summary(ws, run_id))
+
+
+@router.get(
+    "/matching/runs/{run_id}/report/records",
+    response_model=ReportRecordsPageDto,
+    operation_id="listMatchingRunReportRecords",
+    tags=["matching"],
+)
+def run_report_records(
+    run_id: str,
+    m: MatchingDep,
+    svc: FilesDep,
+    side: ReportSideDto = "matched",
+    cursor: Annotated[str | None, Query(max_length=32)] = None,
+    limit: Limit = 100,
+) -> ReportRecordsPageDto:
+    ws = svc.locate("matching_run", run_id)
+    rs = ReportSide(side)
+    l_headers, r_headers, page = m.run_report_records(ws, run_id, rs, PageRequest(limit=limit, cursor=cursor))
+    if rs is ReportSide.MATCHED:
+        return ReportRecordsPageDto(
+            side=side,
+            left_headers=list(l_headers),
+            right_headers=list(r_headers),
+            matched=[MatchedPairViewDto.of(p) for p in page.items if isinstance(p, MatchedPairView)],
+            next_cursor=page.next_cursor,
+        )
+    return ReportRecordsPageDto(
+        side=side,
+        left_headers=list(l_headers),
+        right_headers=list(r_headers),
+        records=[ReportRecordDto.of(r) for r in page.items if isinstance(r, ReportRecord)],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get(
+    "/matching/runs/{run_id}/report/export",
+    response_class=Response,
+    operation_id="exportMatchingRunReport",
+    tags=["matching"],
+    responses={200: {"content": {"application/octet-stream": {}}}},
+)
+def export_run_report(
+    run_id: str,
+    m: MatchingDep,
+    svc: FilesDep,
+    side: ExportSideDto = "all",
+    export_format: Annotated[ExportFormatDto, Query(alias="format")] = "xlsx",
+) -> Response:
+    ws = svc.locate("matching_run", run_id)
+    payload, fname, media_type = m.run_report_export(ws, run_id, side=side, fmt=export_format)
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
 
 
 @router.get(

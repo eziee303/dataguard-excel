@@ -525,6 +525,8 @@ function ProposalsSection({
   const [marks, setMarks] = useState(true);
   const [status, setStatus] = useState('');
   const [risks, setRisks] = useState<Risk[] | null>(null);
+  const [columnName, setColumnName] = useState('');
+  const [pendingMode, setPendingMode] = useState<'in_place' | 'new_column'>('in_place');
   const counts = useProposalCounts(workspaceId, runId);
   const proposals = useProposals(workspaceId, runId, filters);
   const { decide, apply } = useProposalMutations(workspaceId, runId);
@@ -554,12 +556,22 @@ function ProposalsSection({
       },
     });
   };
-  const runApply = (acknowledged?: string[]) => {
+  const runApply = (acknowledged?: string[], mode: 'in_place' | 'new_column' = 'in_place') => {
+    setPendingMode(mode);
     apply.mutate(
-      { acknowledged },
+      {
+        acknowledged,
+        outputMode: mode,
+        columnName: mode === 'new_column' ? columnName.trim() || null : undefined,
+      },
       {
         onSuccess: (r) => {
           setRisks(null);
+          const cols = (r.addedColumns ?? []).map((col) => `${col.letter} · ${col.header}`).join('، ');
+          if (mode === 'new_column' && cols) {
+            setStatus(t('quality.proposal.appliedColumn', { columns: cols, count: r.applied }));
+            return;
+          }
           setStatus(
             r.remaining > 0
               ? t('quality.proposal.appliedMore', { count: r.applied, remaining: r.remaining })
@@ -677,11 +689,33 @@ function ProposalsSection({
           size="sm"
           disabled={approved === 0 || busy}
           onClick={() => {
-            runApply();
+            runApply(undefined, 'in_place');
           }}
         >
           <Wand2 aria-hidden />
           {t('quality.proposal.apply', { count: approved })}
+        </Button>
+        <Input
+          dir="auto"
+          className="h-8 w-52 text-xs"
+          aria-label={t('quality.proposal.columnNameLabel')}
+          placeholder={t('quality.proposal.columnNamePlaceholder')}
+          maxLength={120}
+          value={columnName}
+          onChange={(e) => {
+            setColumnName(e.target.value);
+          }}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={approved === 0 || busy}
+          onClick={() => {
+            runApply(undefined, 'new_column');
+          }}
+        >
+          <Plus aria-hidden />
+          {t('quality.proposal.applyNewColumn', { count: approved })}
         </Button>
         <label className="ms-auto flex items-center gap-2 text-sm">
           <input
@@ -757,7 +791,9 @@ function ProposalsSection({
       <RiskDialog
         risks={risks}
         busy={apply.isPending}
-        onConfirm={runApply}
+        onConfirm={(ack) => {
+          runApply(ack, pendingMode);
+        }}
         onCancel={() => {
           setRisks(null);
         }}

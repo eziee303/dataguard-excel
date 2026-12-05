@@ -993,6 +993,10 @@
       "approveAll": "Approve all (filtered)",
       "rejectAll": "Reject all (filtered)",
       "apply": "Apply approved ({{count}})",
+      "applyNewColumn": "Add column with cleaned values ({{count}})",
+      "columnNameLabel": "New column name (optional)",
+      "columnNamePlaceholder": "Auto: Column name (cleaned)",
+      "appliedColumn": "Added new column “{{columns}}” with cleaned values ({{count}} edits; save the file to write it).",
       "showMarks": "Show spaces and hidden characters",
       "filterNote": "\"All\" covers every proposal matching the active filter, not only those shown.",
       "decided": "Decisions updated: {{count}}. Stale because the cell changed: {{stale}}.",
@@ -1123,6 +1127,7 @@
       "taaMarbuta": "ة = ه",
       "leadingZeros": "Ignore leading zeros",
       "tolerance": "Allowed difference",
+      "lengthTarget": "Required character count",
       "col": {
         "column": "Column",
         "source": "Source column",
@@ -1142,7 +1147,8 @@
       "token_set": "Similarity ignoring extra words",
       "partial": "Partial match",
       "date_equal": "Same date",
-      "numeric_tolerance": "Number within a tolerance"
+      "numeric_tolerance": "Number within a tolerance",
+      "length": "Character count"
     },
     "role": {
       "primary": "Primary",
@@ -1289,6 +1295,37 @@
         "type": "Type",
         "pair": "Best pair",
         "status": "Status"
+      }
+    },
+    "report": {
+      "title": "Matching report summary",
+      "exportAll": "Export full report (Excel)",
+      "exportExcel": "Export Excel",
+      "exportCsv": "Export CSV",
+      "similarityCard": "Overall file similarity",
+      "similaritySelfCard": "Sheet duplicate rate",
+      "fieldSimilarity": "{{header}}: {{filePct}}% (matched avg {{avgPct}}%)",
+      "matchedCard": "Matched records",
+      "matchedSub": "{{left}} in A ↔ {{right}} in B",
+      "matchedSelfSub": "{{left}} duplicate records of {{total}}",
+      "leftOnlyCard": "Only in file A",
+      "leftOnlySelfCard": "Unique records (not duplicated)",
+      "leftOnlySub": "out of {{total}} records in A",
+      "rightOnlyCard": "Only in file B",
+      "rightOnlySub": "out of {{total}} records in B",
+      "showMatched": "Show matched records",
+      "showLeftOnly": "Show only in A",
+      "showRightOnly": "Show only in B",
+      "hideList": "Hide list",
+      "emptyList": "No records in this list.",
+      "col": {
+        "rowA": "Row A",
+        "rowB": "Row B",
+        "row": "Row",
+        "score": "Match %",
+        "class": "Classification",
+        "prefixA": "A: {{header}}",
+        "prefixB": "B: {{header}}"
       }
     },
     "group": {

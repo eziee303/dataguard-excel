@@ -41,7 +41,14 @@ FloatArray = NDArray[np.float64]
 
 
 class RapidFuzzEngine:
-    def similarity(self, comparator: Comparator, a: str, b: str, tolerance: float = 0.0) -> float:
+    def similarity(
+        self,
+        comparator: Comparator,
+        a: str,
+        b: str,
+        tolerance: float = 0.0,
+        length_target: int | None = None,
+    ) -> float:
         if not a or not b:
             return 0.0
         scorer = _SCORERS.get(comparator)
@@ -49,6 +56,10 @@ class RapidFuzzEngine:
             return float(scorer(a, b)) / 100.0
         if comparator is Comparator.NUMERIC_TOLERANCE:
             return numeric_similarity(a, b, tolerance)
+        if comparator is Comparator.LENGTH:
+            if length_target is not None:
+                return 1.0 if len(a) == length_target and len(b) == length_target else 0.0
+            return 1.0 if len(a) == len(b) else 0.0
         return 1.0 if a == b else 0.0
 
     # ------------------------------------------------------------------ run
@@ -285,6 +296,7 @@ class _FieldArrays:
         self.f = f
         self.left = np.asarray(left, dtype=object)
         self.right = np.asarray(right, dtype=object)
+        self.length_target = f.length_target
         self.left_present = np.fromiter((bool(v) for v in left), dtype=bool, count=len(left))
         self.right_present = np.fromiter((bool(v) for v in right), dtype=bool, count=len(right))
         codes: dict[str, int] = {}
@@ -312,6 +324,13 @@ class _FieldArrays:
             equal_text = self.left_codes[li] == self.right_codes[ri]
             close = np.abs(np.where(both, a - b, 0.0)) <= self.f.tolerance + EPS
             sims = np.where(both, close, equal_text).astype(np.float64)
+        elif comparator is Comparator.LENGTH:
+            la = np.fromiter((len(v) for v in self.left[li]), np.int64, len(li))
+            ra = np.fromiter((len(v) for v in self.right[ri]), np.int64, len(ri))
+            same = la == ra
+            if self.length_target is not None:
+                same = same & (la == self.length_target) & (ra == self.length_target)
+            sims = same.astype(np.float64)
         else:
             sims = (self.left_codes[li] == self.right_codes[ri]).astype(np.float64)
         return np.where(present, sims, 0.0), present

@@ -9,9 +9,14 @@ candidates and groups.
 
 from __future__ import annotations
 
+import csv
+import io
+import json
+import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from app.application.use_cases.quality_common import (
     MAX_STORED_RESULTS,
@@ -25,11 +30,13 @@ from app.domain.entities.files import SourceFile, Worksheet, WorksheetColumn
 from app.domain.entities.job import Job
 from app.domain.entities.matching import (
     CandidateStatus,
+    FieldSimilarity,
     GroupAction,
     GroupCounts,
     GroupDetail,
     GroupFilter,
     GroupStatus,
+    MatchedPairView,
     MatchGroup,
     MatchingProfile,
     MatchingRun,
@@ -37,6 +44,9 @@ from app.domain.entities.matching import (
     NewCandidate,
     NewGroup,
     ProfileInput,
+    ReportRecord,
+    ReportSide,
+    RunReportSummary,
     TemplateField,
 )
 from app.domain.entities.quality import RunStatus
@@ -45,6 +55,7 @@ from app.domain.errors import (
     JobCancelledError,
     NotFoundError,
     RecordsChangedError,
+    RunNotReadyError,
     ValidationFailedError,
 )
 from app.domain.interfaces.files import FileRepository
@@ -82,6 +93,8 @@ from app.domain.rules.matching import (
     suggested_conflict,
     suggested_role,
 )
+from app.domain.rules.validation import cell_text
+from app.domain.value_objects.cell import column_letter
 
 KIND = "matching"
 FULL_COMPARE_LIMIT = 1_000_000  # all-to-all comparison without blocking up to 1M pairs
@@ -133,6 +146,7 @@ def field_from_dict(d: dict[str, Any], source_col: int, target_col: int) -> Matc
         missing_policy=MissingPolicy(d["missingPolicy"]) if d.get("missingPolicy") else None,
         conflict_policy=ConflictPolicy(d.get("conflictPolicy", ConflictPolicy.NONE.value)),
         tolerance=float(d.get("tolerance", 0.0)),
+        length_target=int(d["lengthTarget"]) if d.get("lengthTarget") not in (None, "") else None,
     )
 
 
@@ -197,6 +211,7 @@ def field_dict(f: MatchField) -> dict[str, Any]:
         "missingPolicy": f.missing_policy.value if f.missing_policy else None,
         "conflictPolicy": f.conflict_policy.value,
         "tolerance": f.tolerance,
+        "lengthTarget": f.length_target,
     }
 
 
@@ -743,6 +758,392 @@ class MatchingService:
 
     def group_counts(self, workspace_id: str, run_id: str) -> GroupCounts:
         return self._matching.group_counts(workspace_id, run_id)
+
+    # ------------------------------------------------------------------ run report (Features 1-3, 6)
+    def _ready_run(self, workspace_id: str, run_id: str) -> MatchingRun:
+        run = self._matching.get_run(workspace_id, run_id)
+        if run.status not in (RunStatus.COMPLETED, RunStatus.SUPERSEDED):
+            raise RunNotReadyError(
+                "run is not completed", {"runId": run_id, "status": run.status.value}
+            )
+        return run
+
+    def _report_fields(self, workspace_id: str, run: MatchingRun) -> tuple[MatchField, ...]:
+        if run.profile_id:
+            try:
+                profile = self.get_profile(workspace_id, run.profile_id)
+                fields = tuple(f for f in profile.fields if f.compared)
+                if fields:
+                    return fields
+            except NotFoundError:
+                pass
+        return tuple(
+            MatchField(source_col=c, target_col=t, comparator=Comparator.EXACT)
+            for c, t in (run.field_map or ())
+        )
+
+    def _read_sheet_records(
+        self,
+        workspace_id: str,
+        worksheet_id: str,
+        fields: Sequence[MatchField],
+        use_target: bool,
+    ) -> dict[str, tuple[int, list[str]]]:
+        target = self._target(workspace_id, worksheet_id)
+        cols = [f.target_col if use_target else f.source_col for f in fields]
+        out: dict[str, tuple[int, list[str]]] = {}
+        for batch in scan_rows(self._files, workspace_id, target):
+            for rec in batch:
+                out[rec.uid] = (rec.row, [cell_text(rec.current_at(c)) for c in cols])
+        return out
+
+    def _field_similarities(
+        self,
+        workspace_id: str,
+        fields: Sequence[MatchField],
+        left_ws: str,
+        right_ws: str,
+        self_match: bool,
+        records_left: int,
+        records_right: int,
+        candidates: Sequence[tuple[str, str, int, int, float, str, str]],
+    ) -> tuple[tuple[str, ...], tuple[str, ...], list[FieldSimilarity]]:
+        sums: dict[int, float] = {}
+        counts: dict[int, int] = {}
+        best_left: dict[int, dict[str, float]] = {}
+        best_right: dict[int, dict[str, float]] = {}
+        for lu, ru, _lr, _rr, _score, _cls, reasons_json in candidates:
+            for r in json.loads(reasons_json or "[]"):
+                sc = r.get("sourceCol")
+                raw = r.get("rawSimilarity")
+                if sc is None or raw is None:
+                    continue
+                val = float(raw)
+                sums[sc] = sums.get(sc, 0.0) + val
+                counts[sc] = counts.get(sc, 0) + 1
+                bl = best_left.setdefault(sc, {})
+                if val > bl.get(lu, 0.0):
+                    bl[lu] = val
+                if self_match:
+                    if val > bl.get(ru, 0.0):
+                        bl[ru] = val
+                else:
+                    br = best_right.setdefault(sc, {})
+                    if val > br.get(ru, 0.0):
+                        br[ru] = val
+        headers_l = self._headers(workspace_id, left_ws)
+        headers_r = self._headers(workspace_id, right_ws)
+        l_labels = tuple(headers_l.get(f.source_col, f"*{f.source_col}") for f in fields)
+        r_labels = tuple(headers_r.get(f.target_col, f"*{f.target_col}") for f in fields)
+        denom = records_left if self_match else (records_left + records_right)
+        out: list[FieldSimilarity] = []
+        for idx, f in enumerate(fields):
+            compared = counts.get(f.source_col, 0)
+            avg = (sums.get(f.source_col, 0.0) / compared * 100.0) if compared else 0.0
+            bl = best_left.get(f.source_col, {})
+            br = best_right.get(f.source_col, {})
+            num = sum(bl.values()) if self_match else (sum(bl.values()) + sum(br.values()))
+            file_sim = (num / denom * 100.0) if denom > 0 else 0.0
+            out.append(
+                FieldSimilarity(
+                    source_col=f.source_col,
+                    target_col=f.target_col,
+                    source_header=l_labels[idx],
+                    target_header=r_labels[idx],
+                    avg_similarity=round(avg, 1),
+                    file_similarity=round(file_sim, 1),
+                    compared=compared,
+                )
+            )
+        return l_labels, r_labels, out
+
+    @staticmethod
+    def _overall_similarity(
+        self_match: bool,
+        records_left: int,
+        records_right: int,
+        candidates: Sequence[tuple[str, str, int, int, float, str, str]],
+    ) -> float:
+        denom = records_left if self_match else (records_left + records_right)
+        if denom <= 0:
+            return 0.0
+        best_l: dict[str, float] = {}
+        best_r: dict[str, float] = {}
+        for lu, ru, _lr, _rr, score, _cls, _reasons in candidates:
+            if score > best_l.get(lu, 0.0):
+                best_l[lu] = score
+            if self_match:
+                if score > best_l.get(ru, 0.0):
+                    best_l[ru] = score
+            elif score > best_r.get(ru, 0.0):
+                best_r[ru] = score
+        total = sum(best_l.values()) if self_match else (sum(best_l.values()) + sum(best_r.values()))
+        return round(total / denom, 1)
+
+    @staticmethod
+    def _paginate(items: Sequence[Any], page: PageRequest) -> Page[Any]:
+        off = int(page.cursor) if page.cursor and page.cursor.isdigit() else 0
+        chunk = items[off : off + page.limit]
+        nxt = str(off + page.limit) if off + page.limit < len(items) else None
+        return Page(list(chunk), nxt)
+
+    def run_report_summary(self, workspace_id: str, run_id: str) -> RunReportSummary:
+        run = self._ready_run(workspace_id, run_id)
+        self_match = run.target_worksheet_id is None
+        fields = self._report_fields(workspace_id, run)
+        left_ws = run.source_worksheet_id
+        right_ws = run.target_worksheet_id or left_ws
+        left_recs = self._read_sheet_records(workspace_id, left_ws, fields, False)
+        right_recs = (
+            left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, fields, True)
+        )
+        mleft, mright = self._matching.matched_uids(workspace_id, run_id)
+        matched_left_set = (mleft | mright) if self_match else mleft
+        matched_right_set = set() if self_match else mright
+        candidates = self._matching.run_candidates(workspace_id, run_id)
+        counts = self._matching.group_counts(workspace_id, run_id)
+        n_left = len(left_recs)
+        n_right = 0 if self_match else len(right_recs)
+        l_labels, r_labels, field_sims = self._field_similarities(
+            workspace_id, fields, left_ws, right_ws, self_match, n_left, n_right, candidates
+        )
+        return RunReportSummary(
+            self_match=self_match,
+            records_left=n_left,
+            records_right=n_right,
+            matched_left=len(matched_left_set & set(left_recs)),
+            matched_right=0 if self_match else len(matched_right_set & set(right_recs)),
+            matched_pairs=len(candidates),
+            left_only=max(0, n_left - len(matched_left_set & set(left_recs))),
+            right_only=0 if self_match else max(0, n_right - len(matched_right_set & set(right_recs))),
+            similarity_pct=self._overall_similarity(self_match, n_left, n_right, candidates),
+            by_classification=dict(counts.by_classification),
+            left_headers=l_labels,
+            right_headers=r_labels,
+            fields=tuple(field_sims),
+        )
+
+    def run_report_records(
+        self, workspace_id: str, run_id: str, side: ReportSide, page: PageRequest
+    ) -> tuple[tuple[str, ...], tuple[str, ...], Page[Any]]:
+        run = self._ready_run(workspace_id, run_id)
+        self_match = run.target_worksheet_id is None
+        fields = self._report_fields(workspace_id, run)
+        left_ws = run.source_worksheet_id
+        right_ws = run.target_worksheet_id or left_ws
+        headers_l = self._headers(workspace_id, left_ws)
+        headers_r = self._headers(workspace_id, right_ws)
+        l_labels = tuple(headers_l.get(f.source_col, f"*{f.source_col}") for f in fields)
+        r_labels = tuple(headers_r.get(f.target_col, f"*{f.target_col}") for f in fields)
+        left_recs = self._read_sheet_records(workspace_id, left_ws, fields, False)
+        right_recs = (
+            left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, fields, True)
+        )
+        mleft, mright = self._matching.matched_uids(workspace_id, run_id)
+        matched_left_set = (mleft | mright) if self_match else mleft
+        candidates = self._matching.run_candidates(workspace_id, run_id)
+        empty = [""] * len(fields)
+        if side is ReportSide.MATCHED:
+            items: list[Any] = []
+            for lu, ru, lr, rr, score, cls, _ in candidates:
+                lv = tuple(left_recs.get(lu, (0, empty))[1])
+                rv = tuple(right_recs.get(ru, (0, empty))[1])
+                items.append(MatchedPairView(lu, ru, lr, rr, score, MatchClass(cls), lv, rv))
+        elif side is ReportSide.LEFT_ONLY:
+            items = [
+                ReportRecord(uid, row, tuple(vals))
+                for uid, (row, vals) in left_recs.items()
+                if uid not in matched_left_set
+            ]
+        else:
+            items = (
+                []
+                if self_match
+                else [
+                    ReportRecord(uid, row, tuple(vals))
+                    for uid, (row, vals) in right_recs.items()
+                    if uid not in mright
+                ]
+            )
+        return l_labels, r_labels, self._paginate(items, page)
+
+    @staticmethod
+    def _build_report_xlsx(sections: Sequence[tuple[str, list[str], list[list[Any]]]]) -> bytes:
+        def clean_xml(text: str) -> str:
+            safe = "".join(ch for ch in text if ch in ("\t", "\n", "\r") or ord(ch) >= 0x20)
+            return xml_escape(safe, {'"': "&quot;"})
+
+        def sheet_xml(hdr: list[str], rows: list[list[Any]]) -> bytes:
+            all_rows: list[Sequence[Any]] = [hdr, *rows]
+            row_parts: list[str] = []
+            for r_idx, row_vals in enumerate(all_rows, start=1):
+                cells: list[str] = []
+                for c_idx, val in enumerate(row_vals, start=1):
+                    ref = f"{column_letter(c_idx)}{r_idx}"
+                    if isinstance(val, int | float) and not isinstance(val, bool):
+                        cells.append(f'<c r="{ref}"><v>{val}</v></c>')
+                    else:
+                        sval = "" if val is None else str(val)
+                        if sval:
+                            cells.append(
+                                f'<c r="{ref}" t="inlineStr"><is>'
+                                f'<t xml:space="preserve">{clean_xml(sval)}</t></is></c>'
+                            )
+                row_parts.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+            body = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>'
+                f'<sheetData>{"".join(row_parts)}</sheetData>'
+                "</worksheet>"
+            )
+            return body.encode("utf-8")
+
+        ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+        ns_ct = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+        overrides = [
+            '<Override PartName="/xl/workbook.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+        ]
+        wb_sheets: list[str] = []
+        wb_rels: list[str] = []
+        for idx, (title, _hdr, _rows) in enumerate(sections, start=1):
+            overrides.append(
+                f'<Override PartName="/xl/worksheets/sheet{idx}.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            )
+            wb_sheets.append(
+                f'<sheet name="{clean_xml(title[:31])}" sheetId="{idx}" r:id="rId{idx}"/>'
+            )
+            wb_rels.append(
+                f'<Relationship Id="rId{idx}" '
+                f'Type="{ns_rel}/worksheet" Target="worksheets/sheet{idx}.xml"/>'
+            )
+
+        rel_ct = "application/vnd.openxmlformats-package.relationships+xml"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "[Content_Types].xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<Types xmlns="{ns_ct}">'
+                f'<Default Extension="rels" ContentType="{rel_ct}"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                f'{"".join(overrides)}</Types>',
+            )
+            zf.writestr(
+                "_rels/.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<Relationships xmlns="{ns_pkg}">'
+                f'<Relationship Id="rId1" Type="{ns_rel}/officeDocument" Target="xl/workbook.xml"/>'
+                "</Relationships>",
+            )
+            zf.writestr(
+                "xl/workbook.xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<workbook xmlns="{ns_main}" xmlns:r="{ns_rel}">'
+                f'<sheets>{"".join(wb_sheets)}</sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/_rels/workbook.xml.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<Relationships xmlns="{ns_pkg}">{"".join(wb_rels)}</Relationships>',
+            )
+            for idx, (_title, hdr, rows) in enumerate(sections, start=1):
+                zf.writestr(f"xl/worksheets/sheet{idx}.xml", sheet_xml(hdr, rows))
+        return buf.getvalue()
+
+    def run_report_export(
+        self,
+        workspace_id: str,
+        run_id: str,
+        side: str = "all",
+        fmt: str = "xlsx",
+    ) -> tuple[bytes, str, str]:
+        """Export matched / A-only / B-only records as Excel (.xlsx) or CSV (.csv) (Features 1-3, 6)."""
+        run = self._ready_run(workspace_id, run_id)
+        self_match = run.target_worksheet_id is None
+        fields = self._report_fields(workspace_id, run)
+        left_ws = run.source_worksheet_id
+        right_ws = run.target_worksheet_id or left_ws
+        left_recs = self._read_sheet_records(workspace_id, left_ws, fields, False)
+        right_recs = (
+            left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, fields, True)
+        )
+        mleft, mright = self._matching.matched_uids(workspace_id, run_id)
+        matched_left_set = (mleft | mright) if self_match else mleft
+        candidates = self._matching.run_candidates(workspace_id, run_id)
+        headers_l = self._headers(workspace_id, left_ws)
+        headers_r = self._headers(workspace_id, right_ws)
+        labels_l = [headers_l.get(f.source_col, f"*{f.source_col}") for f in fields]
+        labels_r = [headers_r.get(f.target_col, f"*{f.target_col}") for f in fields]
+        empty = [""] * len(fields)
+
+        matched_hdr = [
+            "صف A",
+            "صف B",
+            "نسبة التطابق %",
+            "التصنيف",
+            *[f"A: {h}" for h in labels_l],
+            *[f"B: {h}" for h in labels_r],
+        ]
+        matched_rows = [
+            [
+                lr,
+                rr,
+                round(score, 1),
+                cls,
+                *left_recs.get(lu, (0, empty))[1],
+                *right_recs.get(ru, (0, empty))[1],
+            ]
+            for lu, ru, lr, rr, score, cls, _ in candidates
+        ]
+        a_only_hdr = ["صف A", *labels_l]
+        a_only_rows = [
+            [row, *vals]
+            for uid, (row, vals) in left_recs.items()
+            if uid not in matched_left_set
+        ]
+        b_only_hdr = ["صف B", *labels_r]
+        b_only_rows = (
+            []
+            if self_match
+            else [[row, *vals] for uid, (row, vals) in right_recs.items() if uid not in mright]
+        )
+
+        if fmt == "csv":
+            chosen_side = "matched" if side == "all" else side
+            hdr, rows = {
+                "matched": (matched_hdr, matched_rows),
+                "left_only": (a_only_hdr, a_only_rows),
+                "right_only": (b_only_hdr, b_only_rows),
+            }[chosen_side]
+            sbuf = io.StringIO()
+            writer = csv.writer(sbuf)
+            writer.writerow(hdr)
+            writer.writerows(rows)
+            payload = ("\ufeff" + sbuf.getvalue()).encode("utf-8")
+            return payload, f"matching-{chosen_side}-{run_id}.csv", "text/csv; charset=utf-8"
+
+        sections: list[tuple[str, list[str], list[list[Any]]]] = []
+        if side in ("all", "matched"):
+            sections.append(("متطابقة", matched_hdr, matched_rows))
+        if side in ("all", "left_only"):
+            sections.append(("في A فقط", a_only_hdr, a_only_rows))
+        if side in ("all", "right_only") and not self_match:
+            sections.append(("في B فقط", b_only_hdr, b_only_rows))
+        if not sections:
+            sections.append(("في B فقط", b_only_hdr, []))
+
+        suffix = side if side != "all" else "report"
+        return (
+            self._build_report_xlsx(sections),
+            f"matching-{suffix}-{run_id}.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
 
     def get_group(self, workspace_id: str, group_id: str) -> GroupDetail:
         detail = self._matching.get_group(workspace_id, group_id)

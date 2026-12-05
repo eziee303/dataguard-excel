@@ -192,6 +192,7 @@ class SqliteMatchingRepository:
             missing_policy=MissingPolicy(r.missing_policy) if r.missing_policy else None,
             conflict_policy=ConflictPolicy(r.conflict_policy),
             tolerance=float(params.get("tolerance", 0.0)),
+            length_target=int(params["lengthTarget"]) if params.get("lengthTarget") is not None else None,
             id=r.id,
         )
 
@@ -226,6 +227,11 @@ class SqliteMatchingRepository:
     @staticmethod
     def _write_rules(s: Session, profile_id: str, fields: Sequence[MatchField]) -> None:
         for order, f in enumerate(fields, start=1):
+            params: dict[str, Any] = {}
+            if f.tolerance:
+                params["tolerance"] = f.tolerance
+            if f.length_target is not None:
+                params["lengthTarget"] = f.length_target
             s.add(
                 MatchingRuleRow(
                     id=new_id(),
@@ -240,7 +246,7 @@ class SqliteMatchingRepository:
                     normalization_json=_dumps(f.normalization.to_dict()),
                     missing_policy=f.missing_policy.value if f.missing_policy else None,
                     conflict_policy=f.conflict_policy.value,
-                    params_json=_dumps({"tolerance": f.tolerance} if f.tolerance else {}),
+                    params_json=_dumps(params),
                     order_index=order,
                 )
             )
@@ -624,6 +630,50 @@ class SqliteMatchingRepository:
                 by_status=count_by(MatchGroupRow, MatchGroupRow.status),
                 candidates_by_status=count_by(MatchCandidateRow, MatchCandidateRow.status),
             )
+
+    def matched_uids(self, workspace_id: str, run_id: str) -> tuple[set[str], set[str]]:
+        """Uids of records that participated in at least one candidate, per side (left, right)."""
+        with self._db(workspace_id).read() as s:
+            self._run_row(s, run_id)
+            rows = s.execute(
+                select(
+                    MatchCandidateRow.left_record_uid, MatchCandidateRow.right_record_uid
+                ).where(MatchCandidateRow.run_id == run_id)
+            ).all()
+        left: set[str] = set()
+        right: set[str] = set()
+        for lu, ru in rows:
+            if lu:
+                left.add(lu)
+            if ru:
+                right.add(ru)
+        return left, right
+
+    def run_candidates(
+        self, workspace_id: str, run_id: str
+    ) -> list[tuple[str, str, int, int, float, str, str]]:
+        """Every candidate as (left_uid, right_uid, left_row, right_row, score, classification,
+        reasons_json) — used by the run report (matched pairs + per-field similarity)."""
+        with self._db(workspace_id).read() as s:
+            self._run_row(s, run_id)
+            rows = s.execute(
+                select(
+                    MatchCandidateRow.left_record_uid,
+                    MatchCandidateRow.right_record_uid,
+                    MatchCandidateRow.left_row,
+                    MatchCandidateRow.right_row,
+                    MatchCandidateRow.score,
+                    MatchCandidateRow.classification,
+                    MatchCandidateRow.reasons_json,
+                )
+                .where(MatchCandidateRow.run_id == run_id)
+                .order_by(
+                    MatchCandidateRow.score.desc(),
+                    MatchCandidateRow.left_row,
+                    MatchCandidateRow.right_row,
+                )
+            ).all()
+        return [(r[0], r[1], r[2], r[3], float(r[4]), r[5], r[6]) for r in rows]
 
     def get_group(self, workspace_id: str, group_id: str) -> GroupDetail:
         with self._db(workspace_id).read() as s:

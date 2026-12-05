@@ -1,6 +1,34 @@
 {
   "components": {
     "schemas": {
+      "AddedColumnDto": {
+        "properties": {
+          "colIndex": {
+            "title": "Colindex",
+            "type": "integer"
+          },
+          "header": {
+            "title": "Header",
+            "type": "string"
+          },
+          "letter": {
+            "title": "Letter",
+            "type": "string"
+          },
+          "worksheetId": {
+            "title": "Worksheetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "worksheetId",
+          "colIndex",
+          "letter",
+          "header"
+        ],
+        "title": "AddedColumnDto",
+        "type": "object"
+      },
       "AppliedRuleDto": {
         "properties": {
           "descriptionKey": {
@@ -40,6 +68,13 @@
       },
       "ApplyDto": {
         "properties": {
+          "addedColumns": {
+            "items": {
+              "$ref": "#/components/schemas/AddedColumnDto"
+            },
+            "title": "Addedcolumns",
+            "type": "array"
+          },
           "applied": {
             "title": "Applied",
             "type": "integer"
@@ -70,6 +105,18 @@
             "title": "Acknowledgedrisks",
             "type": "array"
           },
+          "columnName": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columnname"
+          },
           "fileId": {
             "anyOf": [
               {
@@ -81,6 +128,15 @@
               }
             ],
             "title": "Fileid"
+          },
+          "outputMode": {
+            "default": "in_place",
+            "enum": [
+              "in_place",
+              "new_column"
+            ],
+            "title": "Outputmode",
+            "type": "string"
           },
           "proposalIds": {
             "anyOf": [
@@ -1297,7 +1353,8 @@
               "partial",
               "numeric_tolerance",
               "date_equal",
-              "identifier"
+              "identifier",
+              "length"
             ],
             "title": "Comparator",
             "type": "string"
@@ -1980,6 +2037,49 @@
           "right"
         ],
         "title": "FieldReasonDto",
+        "type": "object"
+      },
+      "FieldSimilarityDto": {
+        "properties": {
+          "avgSimilarity": {
+            "title": "Avgsimilarity",
+            "type": "number"
+          },
+          "compared": {
+            "title": "Compared",
+            "type": "integer"
+          },
+          "fileSimilarity": {
+            "title": "Filesimilarity",
+            "type": "number"
+          },
+          "sourceCol": {
+            "title": "Sourcecol",
+            "type": "integer"
+          },
+          "sourceHeader": {
+            "title": "Sourceheader",
+            "type": "string"
+          },
+          "targetCol": {
+            "title": "Targetcol",
+            "type": "integer"
+          },
+          "targetHeader": {
+            "title": "Targetheader",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceCol",
+          "targetCol",
+          "sourceHeader",
+          "targetHeader",
+          "avgSimilarity",
+          "fileSimilarity",
+          "compared"
+        ],
+        "title": "FieldSimilarityDto",
         "type": "object"
       },
       "FileErrorDto": {
@@ -3179,7 +3279,8 @@
               "partial",
               "numeric_tolerance",
               "date_equal",
-              "identifier"
+              "identifier",
+              "length"
             ],
             "title": "Comparator",
             "type": "string"
@@ -3216,6 +3317,19 @@
               }
             ],
             "title": "Id"
+          },
+          "lengthTarget": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lengthtarget"
           },
           "missingPolicy": {
             "anyOf": [
@@ -3453,6 +3567,68 @@
           "nextCursor"
         ],
         "title": "MatchGroupPage",
+        "type": "object"
+      },
+      "MatchedPairViewDto": {
+        "properties": {
+          "classification": {
+            "enum": [
+              "exact",
+              "high",
+              "medium",
+              "low",
+              "none",
+              "conflicting"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "leftRow": {
+            "title": "Leftrow",
+            "type": "integer"
+          },
+          "leftUid": {
+            "title": "Leftuid",
+            "type": "string"
+          },
+          "leftValues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Leftvalues",
+            "type": "array"
+          },
+          "rightRow": {
+            "title": "Rightrow",
+            "type": "integer"
+          },
+          "rightUid": {
+            "title": "Rightuid",
+            "type": "string"
+          },
+          "rightValues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rightvalues",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "leftUid",
+          "rightUid",
+          "leftRow",
+          "rightRow",
+          "score",
+          "classification",
+          "leftValues",
+          "rightValues"
+        ],
+        "title": "MatchedPairViewDto",
         "type": "object"
       },
       "MatchingProfileDto": {
@@ -5255,6 +5431,91 @@
         "title": "RemovedSampleDto",
         "type": "object"
       },
+      "ReportRecordDto": {
+        "properties": {
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "uid",
+          "row",
+          "values"
+        ],
+        "title": "ReportRecordDto",
+        "type": "object"
+      },
+      "ReportRecordsPageDto": {
+        "properties": {
+          "leftHeaders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Leftheaders",
+            "type": "array"
+          },
+          "matched": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedPairViewDto"
+            },
+            "title": "Matched",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRecordDto"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "rightHeaders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rightheaders",
+            "type": "array"
+          },
+          "side": {
+            "enum": [
+              "matched",
+              "left_only",
+              "right_only"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "leftHeaders",
+          "rightHeaders"
+        ],
+        "title": "ReportRecordsPageDto",
+        "type": "object"
+      },
       "RestorePreviewDto": {
         "properties": {
           "editedCells": {
@@ -5597,6 +5858,91 @@
           "items"
         ],
         "title": "RunListDto",
+        "type": "object"
+      },
+      "RunReportSummaryDto": {
+        "properties": {
+          "byClassification": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Byclassification",
+            "type": "object"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldSimilarityDto"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "leftHeaders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Leftheaders",
+            "type": "array"
+          },
+          "leftOnly": {
+            "title": "Leftonly",
+            "type": "integer"
+          },
+          "matchedLeft": {
+            "title": "Matchedleft",
+            "type": "integer"
+          },
+          "matchedPairs": {
+            "title": "Matchedpairs",
+            "type": "integer"
+          },
+          "matchedRight": {
+            "title": "Matchedright",
+            "type": "integer"
+          },
+          "recordsLeft": {
+            "title": "Recordsleft",
+            "type": "integer"
+          },
+          "recordsRight": {
+            "title": "Recordsright",
+            "type": "integer"
+          },
+          "rightHeaders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rightheaders",
+            "type": "array"
+          },
+          "rightOnly": {
+            "title": "Rightonly",
+            "type": "integer"
+          },
+          "selfMatch": {
+            "title": "Selfmatch",
+            "type": "boolean"
+          },
+          "similarityPct": {
+            "title": "Similaritypct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "selfMatch",
+          "recordsLeft",
+          "recordsRight",
+          "matchedLeft",
+          "matchedRight",
+          "matchedPairs",
+          "leftOnly",
+          "rightOnly",
+          "similarityPct",
+          "byClassification",
+          "leftHeaders",
+          "rightHeaders",
+          "fields"
+        ],
+        "title": "RunReportSummaryDto",
         "type": "object"
       },
       "RunRequest": {
@@ -9631,6 +9977,202 @@
         "summary": "Create Session",
         "tags": [
           "reconciliation"
+        ]
+      }
+    },
+    "/api/v1/matching/runs/{run_id}/report": {
+      "get": {
+        "operationId": "getMatchingRunReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunReportSummaryDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Report",
+        "tags": [
+          "matching"
+        ]
+      }
+    },
+    "/api/v1/matching/runs/{run_id}/report/export": {
+      "get": {
+        "operationId": "exportMatchingRunReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "matched",
+                "left_only",
+                "right_only"
+              ],
+              "title": "Side",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Run Report",
+        "tags": [
+          "matching"
+        ]
+      }
+    },
+    "/api/v1/matching/runs/{run_id}/report/records": {
+      "get": {
+        "operationId": "listMatchingRunReportRecords",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "default": "matched",
+              "enum": [
+                "matched",
+                "left_only",
+                "right_only"
+              ],
+              "title": "Side",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRecordsPageDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Report Records",
+        "tags": [
+          "matching"
         ]
       }
     },

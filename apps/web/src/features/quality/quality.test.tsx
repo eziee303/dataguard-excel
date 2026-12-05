@@ -296,4 +296,33 @@ describe('CleaningPage', () => {
     });
     expect(await screen.findByText(/طُبّقت الاقتراحات: 2/)).toBeInTheDocument();
   });
+
+  it('applies approved proposals as a new column with a custom header name', async () => {
+    const calls = cleaningServer((req, url) => {
+      if (url.pathname.endsWith('/apply') && req.method === 'POST') {
+        return json({
+          operation: { id: '01OP_COL' },
+          applied: 2,
+          remaining: 0,
+          addedColumns: [{ worksheetId: '01S', col: 3, letter: 'C', header: 'الاسم بعد التنظيف' }],
+        });
+      }
+      return undefined;
+    });
+    renderWithQuery(<CleaningPage onOpenCell={vi.fn()} />);
+    const colInput = await screen.findByLabelText('اسم العمود الجديد (اختياري)');
+    await userEvent.type(colInput, 'الاسم بعد التنظيف');
+    await userEvent.click(screen.getByRole('button', { name: 'إضافة عمود بالقيم المعدّلة (2)' }));
+
+    await waitFor(async () => {
+      const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/apply'));
+      expect(post?.headers.get('if-match')).toBe('"7"');
+      expect((await post?.clone().json()) as unknown).toMatchObject({
+        acknowledgedRisks: [],
+        outputMode: 'new_column',
+        columnName: 'الاسم بعد التنظيف',
+      });
+    });
+    expect(await screen.findByText(/تمت إضافة العمود الجديد/)).toBeInTheDocument();
+  });
 });

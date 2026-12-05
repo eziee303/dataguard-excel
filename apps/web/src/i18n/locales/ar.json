@@ -993,6 +993,10 @@
       "approveAll": "اعتماد الكل (حسب المرشح)",
       "rejectAll": "رفض الكل (حسب المرشح)",
       "apply": "تطبيق المعتمد ({{count}})",
+      "applyNewColumn": "إضافة عمود بالقيم المعدّلة ({{count}})",
+      "columnNameLabel": "اسم العمود الجديد (اختياري)",
+      "columnNamePlaceholder": "تلقائي: اسم العمود (معدّل)",
+      "appliedColumn": "تمت إضافة العمود الجديد «{{columns}}» بالقيم المعدّلة ({{count}} تعديل؛ احفظ الملف لتثبيته).",
       "showMarks": "إظهار المسافات والأحرف الخفية",
       "filterNote": "«الكل» يشمل كل الاقتراحات المطابقة للمرشح المحدد، وليس الظاهرة فقط.",
       "decided": "تم تحديث القرارات: {{count}}. قديمة لأن الخلية تغيّرت: {{stale}}.",
@@ -1123,6 +1127,7 @@
       "taaMarbuta": "ة = ه",
       "leadingZeros": "تجاهل الأصفار البادئة",
       "tolerance": "الفرق المسموح",
+      "lengthTarget": "عدد الأحرف المطلوب",
       "col": {
         "column": "العمود",
         "source": "عمود المصدر",
@@ -1142,7 +1147,8 @@
       "token_set": "تشابه مع تجاهل الكلمات الزائدة",
       "partial": "تطابق جزئي",
       "date_equal": "نفس التاريخ",
-      "numeric_tolerance": "رقم ضمن فرق مسموح"
+      "numeric_tolerance": "رقم ضمن فرق مسموح",
+      "length": "عدد الأحرف"
     },
     "role": {
       "primary": "أساسي",
@@ -1289,6 +1295,37 @@
         "type": "النوع",
         "pair": "أفضل زوج",
         "status": "الحالة"
+      }
+    },
+    "report": {
+      "title": "ملخص وتقرير المطابقة",
+      "exportAll": "تصدير التقرير الكامل (Excel)",
+      "exportExcel": "تصدير Excel",
+      "exportCsv": "تصدير CSV",
+      "similarityCard": "نسبة التشابه بين الملفين",
+      "similaritySelfCard": "نسبة التكرار في الورقة",
+      "fieldSimilarity": "{{header}}: {{filePct}}% (متوسط المتطابق {{avgPct}}%)",
+      "matchedCard": "السجلات المتطابقة",
+      "matchedSub": "{{left}} من A ↔ {{right}} من B",
+      "matchedSelfSub": "{{left}} سجل مكرر من أصل {{total}}",
+      "leftOnlyCard": "موجودة في الملف A فقط",
+      "leftOnlySelfCard": "سجلات فريدة (غير مكررة)",
+      "leftOnlySub": "من أصل {{total}} سجل في A",
+      "rightOnlyCard": "موجودة في الملف B فقط",
+      "rightOnlySub": "من أصل {{total}} سجل في B",
+      "showMatched": "عرض السجلات المتطابقة",
+      "showLeftOnly": "عرض الموجودة في A فقط",
+      "showRightOnly": "عرض الموجودة في B فقط",
+      "hideList": "إخفاء القائمة",
+      "emptyList": "لا توجد سجلات في هذه القائمة.",
+      "col": {
+        "rowA": "صف A",
+        "rowB": "صف B",
+        "row": "الصف",
+        "score": "نسبة التطابق",
+        "class": "التصنيف",
+        "prefixA": "A: {{header}}",
+        "prefixB": "B: {{header}}"
       }
     },
     "group": {

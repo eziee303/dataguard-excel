@@ -62,7 +62,14 @@ class MatchOutput:
 
 
 class MatchEngine(Protocol):
-    def similarity(self, comparator: Comparator, a: str, b: str, tolerance: float = 0.0) -> float:
+    def similarity(
+        self,
+        comparator: Comparator,
+        a: str,
+        b: str,
+        tolerance: float = 0.0,
+        length_target: int | None = None,
+    ) -> float:
         """0..1 similarity of two prepared values."""
         ...
 
@@ -120,6 +127,12 @@ class MatchingRepository(Protocol):
     ) -> Page[MatchGroup]: ...
 
     def group_counts(self, workspace_id: str, run_id: str) -> GroupCounts: ...
+
+    def matched_uids(self, workspace_id: str, run_id: str) -> tuple[set[str], set[str]]: ...
+
+    def run_candidates(
+        self, workspace_id: str, run_id: str
+    ) -> list[tuple[str, str, int, int, float, str, str]]: ...
 
     def get_group(self, workspace_id: str, group_id: str) -> GroupDetail: ...
 

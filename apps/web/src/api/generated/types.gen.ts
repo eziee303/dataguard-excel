@@ -5,6 +5,28 @@ export type ClientOptions = {
 };
 
 /**
+ * AddedColumnDto
+ */
+export type AddedColumnDto = {
+    /**
+     * Colindex
+     */
+    colIndex: number;
+    /**
+     * Header
+     */
+    header: string;
+    /**
+     * Letter
+     */
+    letter: string;
+    /**
+     * Worksheetid
+     */
+    worksheetId: string;
+};
+
+/**
  * AppliedRuleDto
  */
 export type AppliedRuleDto = {
@@ -22,6 +44,10 @@ export type AppliedRuleDto = {
  * ApplyDto
  */
 export type ApplyDto = {
+    /**
+     * Addedcolumns
+     */
+    addedColumns?: Array<AddedColumnDto>;
     /**
      * Applied
      */
@@ -42,9 +68,17 @@ export type ApplyRequest = {
      */
     acknowledgedRisks?: Array<string>;
     /**
+     * Columnname
+     */
+    columnName?: string | null;
+    /**
      * Fileid
      */
     fileId?: string | null;
+    /**
+     * Outputmode
+     */
+    outputMode?: 'in_place' | 'new_column';
     /**
      * Proposalids
      */
@@ -631,7 +665,7 @@ export type ColumnSuggestionDto = {
     /**
      * Comparator
      */
-    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier';
+    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier' | 'length';
     /**
      * Conflictpolicy
      */
@@ -1009,6 +1043,40 @@ export type FieldReasonDto = {
      * Weight
      */
     weight: number;
+};
+
+/**
+ * FieldSimilarityDto
+ */
+export type FieldSimilarityDto = {
+    /**
+     * Avgsimilarity
+     */
+    avgSimilarity: number;
+    /**
+     * Compared
+     */
+    compared: number;
+    /**
+     * Filesimilarity
+     */
+    fileSimilarity: number;
+    /**
+     * Sourcecol
+     */
+    sourceCol: number;
+    /**
+     * Sourceheader
+     */
+    sourceHeader: string;
+    /**
+     * Targetcol
+     */
+    targetCol: number;
+    /**
+     * Targetheader
+     */
+    targetHeader: string;
 };
 
 /**
@@ -1713,7 +1781,7 @@ export type MatchFieldDto = {
     /**
      * Comparator
      */
-    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier';
+    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier' | 'length';
     /**
      * Conflictpolicy
      */
@@ -1726,6 +1794,10 @@ export type MatchFieldDto = {
      * Id
      */
     id?: string | null;
+    /**
+     * Lengthtarget
+     */
+    lengthTarget?: number | null;
     /**
      * Missingpolicy
      */
@@ -1832,6 +1904,44 @@ export type MatchGroupPage = {
      * Nextcursor
      */
     nextCursor: string | null;
+};
+
+/**
+ * MatchedPairViewDto
+ */
+export type MatchedPairViewDto = {
+    /**
+     * Classification
+     */
+    classification: 'exact' | 'high' | 'medium' | 'low' | 'none' | 'conflicting';
+    /**
+     * Leftrow
+     */
+    leftRow: number;
+    /**
+     * Leftuid
+     */
+    leftUid: string;
+    /**
+     * Leftvalues
+     */
+    leftValues: Array<string>;
+    /**
+     * Rightrow
+     */
+    rightRow: number;
+    /**
+     * Rightuid
+     */
+    rightUid: string;
+    /**
+     * Rightvalues
+     */
+    rightValues: Array<string>;
+    /**
+     * Score
+     */
+    score: number;
 };
 
 /**
@@ -2787,6 +2897,54 @@ export type RemovedSampleDto = {
 };
 
 /**
+ * ReportRecordDto
+ */
+export type ReportRecordDto = {
+    /**
+     * Row
+     */
+    row: number;
+    /**
+     * Uid
+     */
+    uid: string;
+    /**
+     * Values
+     */
+    values: Array<string>;
+};
+
+/**
+ * ReportRecordsPageDto
+ */
+export type ReportRecordsPageDto = {
+    /**
+     * Leftheaders
+     */
+    leftHeaders: Array<string>;
+    /**
+     * Matched
+     */
+    matched?: Array<MatchedPairViewDto>;
+    /**
+     * Nextcursor
+     */
+    nextCursor?: string | null;
+    /**
+     * Records
+     */
+    records?: Array<ReportRecordDto>;
+    /**
+     * Rightheaders
+     */
+    rightHeaders: Array<string>;
+    /**
+     * Side
+     */
+    side: 'matched' | 'left_only' | 'right_only';
+};
+
+/**
  * RestorePreviewDto
  */
 export type RestorePreviewDto = {
@@ -2993,6 +3151,66 @@ export type RunListDto = {
      * Items
      */
     items: Array<RunDto>;
+};
+
+/**
+ * RunReportSummaryDto
+ */
+export type RunReportSummaryDto = {
+    /**
+     * Byclassification
+     */
+    byClassification: {
+        [key: string]: number;
+    };
+    /**
+     * Fields
+     */
+    fields: Array<FieldSimilarityDto>;
+    /**
+     * Leftheaders
+     */
+    leftHeaders: Array<string>;
+    /**
+     * Leftonly
+     */
+    leftOnly: number;
+    /**
+     * Matchedleft
+     */
+    matchedLeft: number;
+    /**
+     * Matchedpairs
+     */
+    matchedPairs: number;
+    /**
+     * Matchedright
+     */
+    matchedRight: number;
+    /**
+     * Recordsleft
+     */
+    recordsLeft: number;
+    /**
+     * Recordsright
+     */
+    recordsRight: number;
+    /**
+     * Rightheaders
+     */
+    rightHeaders: Array<string>;
+    /**
+     * Rightonly
+     */
+    rightOnly: number;
+    /**
+     * Selfmatch
+     */
+    selfMatch: boolean;
+    /**
+     * Similaritypct
+     */
+    similarityPct: number;
 };
 
 /**
@@ -5411,6 +5629,118 @@ export type CreateReconciliationResponses = {
 };
 
 export type CreateReconciliationResponse = CreateReconciliationResponses[keyof CreateReconciliationResponses];
+
+export type GetMatchingRunReportData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/matching/runs/{run_id}/report';
+};
+
+export type GetMatchingRunReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMatchingRunReportError = GetMatchingRunReportErrors[keyof GetMatchingRunReportErrors];
+
+export type GetMatchingRunReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunReportSummaryDto;
+};
+
+export type GetMatchingRunReportResponse = GetMatchingRunReportResponses[keyof GetMatchingRunReportResponses];
+
+export type ExportMatchingRunReportData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * Side
+         */
+        side?: 'all' | 'matched' | 'left_only' | 'right_only';
+        /**
+         * Format
+         */
+        format?: 'xlsx' | 'csv';
+    };
+    url: '/api/v1/matching/runs/{run_id}/report/export';
+};
+
+export type ExportMatchingRunReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportMatchingRunReportError = ExportMatchingRunReportErrors[keyof ExportMatchingRunReportErrors];
+
+export type ExportMatchingRunReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportMatchingRunReportResponse = ExportMatchingRunReportResponses[keyof ExportMatchingRunReportResponses];
+
+export type ListMatchingRunReportRecordsData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * Side
+         */
+        side?: 'matched' | 'left_only' | 'right_only';
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/matching/runs/{run_id}/report/records';
+};
+
+export type ListMatchingRunReportRecordsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListMatchingRunReportRecordsError = ListMatchingRunReportRecordsErrors[keyof ListMatchingRunReportRecordsErrors];
+
+export type ListMatchingRunReportRecordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReportRecordsPageDto;
+};
+
+export type ListMatchingRunReportRecordsResponse = ListMatchingRunReportRecordsResponses[keyof ListMatchingRunReportRecordsResponses];
 
 export type CreateOperationData = {
     /**

@@ -225,6 +225,18 @@ class FileRepository(Protocol):
 
     def columns(self, workspace_id: str, worksheet_id: str) -> list[WorksheetColumn]: ...
 
+    def append_column(
+        self,
+        workspace_id: str,
+        worksheet_id: str,
+        col_index: int,
+        header: str,
+        inferred_type: str = "text",
+        non_empty: int = 0,
+    ) -> WorksheetColumn: ...
+
+    def header_record(self, workspace_id: str, worksheet_id: str) -> RecordView | None: ...
+
     def rows(self, workspace_id: str, worksheet_id: str, start_row: int, limit: int) -> list[RecordView]: ...
 
     def records(self, workspace_id: str, uids: Sequence[str]) -> list[RecordView]: ...

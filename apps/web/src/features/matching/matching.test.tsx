@@ -405,4 +405,153 @@ describe('MatchingPage', () => {
     const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/matching/runs'));
     expect(await post?.json()).toEqual({ profileId: '01P' });
   });
+
+  it('shows similarity KPI cards, toggles matched / A-only / B-only tables, and links Excel/CSV exports', async () => {
+    const reportSummary = {
+      selfMatch: false,
+      recordsLeft: 9,
+      recordsRight: 10,
+      matchedPairs: 4,
+      matchedLeft: 4,
+      matchedRight: 4,
+      leftOnly: 5,
+      rightOnly: 6,
+      similarityPct: 87.5,
+      byClassification: { exact: 4 },
+      leftHeaders: ['الرقم الوطني', 'الاسم'],
+      rightHeaders: ['الاسم الكامل', 'الرقم الوطني'],
+      fields: [
+        {
+          sourceCol: 2,
+          targetCol: 1,
+          sourceHeader: 'الاسم',
+          targetHeader: 'الاسم الكامل',
+          fileSimilarity: 87.5,
+          avgSimilarity: 95.0,
+          compared: 4,
+        },
+      ],
+    };
+    server((_req, url) => {
+      if (url.pathname === '/api/v1/matching/runs/01RUN/report') return json(reportSummary);
+      if (url.pathname === '/api/v1/matching/runs/01RUN/report/records') {
+        const s = url.searchParams.get('side');
+        if (s === 'matched') {
+          return json({
+            side: 'matched',
+            nextCursor: null,
+            leftHeaders: ['الرقم الوطني', 'الاسم'],
+            rightHeaders: ['الاسم الكامل', 'الرقم الوطني'],
+            matched: [
+              {
+                leftUid: 'uL2',
+                rightUid: 'uR3',
+                leftRow: 2,
+                rightRow: 3,
+                score: 95.0,
+                classification: 'exact',
+                leftValues: ['1001', 'أحمد محمد'],
+                rightValues: ['أحمد محمد', '1001'],
+              },
+            ],
+            records: [],
+          });
+        }
+        if (s === 'left_only') {
+          return json({
+            side: 'left_only',
+            nextCursor: null,
+            leftHeaders: ['الرقم الوطني', 'الاسم'],
+            rightHeaders: ['الاسم الكامل', 'الرقم الوطني'],
+            matched: [],
+            records: [
+              {
+                uid: 'uL8',
+                row: 8,
+                values: ['1099', 'سالم علي'],
+              },
+            ],
+          });
+        }
+        return json({
+          side: 'right_only',
+          nextCursor: null,
+          leftHeaders: ['الرقم الوطني', 'الاسم'],
+          rightHeaders: ['الاسم الكامل', 'الرقم الوطني'],
+          matched: [],
+          records: [
+            {
+              uid: 'uR9',
+              row: 9,
+              values: ['فاطمة حسن', '2099'],
+            },
+          ],
+        });
+      }
+      return common(url);
+    });
+
+    renderWithQuery(<MatchingPage onOpenCell={vi.fn()} />);
+    const report = await screen.findByRole('region', { name: 'ملخص وتقرير المطابقة' });
+    expect(within(report).getByText('87.5%')).toBeInTheDocument();
+    expect(within(report).getByText(/الاسم: 87\.5%/)).toBeInTheDocument();
+    const fullExport = within(report).getByRole('link', { name: 'تصدير التقرير الكامل (Excel)' });
+    expect(fullExport.getAttribute('href')).toContain(
+      '/api/v1/matching/runs/01RUN/report/export?side=all&format=xlsx',
+    );
+
+    await userEvent.click(within(report).getByRole('button', { name: 'عرض السجلات المتطابقة' }));
+    expect((await within(report).findAllByText('1001')).length).toBeGreaterThan(0);
+    expect(within(report).getByRole('link', { name: 'تصدير Excel' }).getAttribute('href')).toContain(
+      'side=matched&format=xlsx',
+    );
+    expect(within(report).getByRole('link', { name: 'تصدير CSV' }).getAttribute('href')).toContain(
+      'side=matched&format=csv',
+    );
+
+    await userEvent.click(within(report).getByRole('button', { name: 'عرض الموجودة في A فقط' }));
+    expect(await within(report).findByText('سالم علي')).toBeInTheDocument();
+
+    await userEvent.click(within(report).getByRole('button', { name: 'عرض الموجودة في B فقط' }));
+    expect(await within(report).findByText('فاطمة حسن')).toBeInTheDocument();
+  });
+
+  it('allows choosing the exact character-length comparator and saves lengthTarget', async () => {
+    const calls = server((req, url) => {
+      if (url.pathname.endsWith('/matching/profiles') && req.method === 'POST') {
+        return json({ ...profile, id: '01P_LEN' }, 201);
+      }
+      if (url.pathname.endsWith('/matching/profiles')) return json({ items: [] });
+      if (url.pathname.endsWith('/matching/runs')) return json({ items: [] });
+      return common(url);
+    });
+    renderWithQuery(<MatchingPage onOpenCell={vi.fn()} />);
+    const nameInput = await screen.findByLabelText('الاسم');
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, 'طول الاسم');
+    const source = await screen.findByLabelText('الورقة المصدر');
+    await waitFor(() => {
+      expect(within(source).getAllByRole('option').length).toBeGreaterThan(1);
+    });
+    await userEvent.selectOptions(source, '01L');
+    await userEvent.selectOptions(screen.getByLabelText('الورقة الهدف'), '01R');
+
+    await userEvent.click(screen.getByRole('button', { name: 'إضافة حقل' }));
+    const rulesTable = await screen.findByRole('table', { name: 'الحقول المقارنة' });
+    const comparatorSelect = within(rulesTable).getByLabelText('طريقة المقارنة');
+    await userEvent.selectOptions(comparatorSelect, 'length');
+
+    const lenInput = within(rulesTable).getByLabelText('عدد الأحرف المطلوب');
+    await userEvent.clear(lenInput);
+    await userEvent.type(lenInput, '12');
+
+    await userEvent.click(screen.getByRole('button', { name: 'حفظ الملف' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/matching/profiles'))).toBe(true);
+    });
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/matching/profiles'));
+    const payload = (await post?.json()) as { rules: Array<{ comparator: string; lengthTarget: number }> };
+    expect(payload.rules[0]?.comparator).toBe('length');
+    expect(payload.rules[0]?.lengthTarget).toBe(12);
+  });
 });

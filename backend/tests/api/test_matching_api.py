@@ -295,3 +295,112 @@ def test_unknown_ids_are_404(client: TestClient, pair: dict[str, Any]) -> None:
         assert client.get(f"{API}/{path}").status_code == 404, path
     r = client.post(f"{API}/workspaces/{pair['ws']}/matching/runs", json={"profileId": "nope"})
     assert r.status_code == 404
+
+
+def test_run_report_summary_records_and_exports(client: TestClient, pair: dict[str, Any]) -> None:
+    from io import BytesIO
+
+    import openpyxl
+
+    prof = _profile(client, pair)
+    run = _run(client, pair["ws"], prof["id"])
+    rid = run["id"]
+
+    report = _ok(client.get(f"{API}/matching/runs/{rid}/report"))
+    assert report["selfMatch"] is False
+    assert report["recordsLeft"] == 9 and report["recordsRight"] == 10
+    assert report["matchedPairs"] > 0
+    assert report["leftOnly"] == 9 - report["matchedLeft"]
+    assert report["rightOnly"] == 10 - report["matchedRight"]
+    assert 0 < report["similarityPct"] <= 100
+    assert len(report["fields"]) == 4
+
+    m_page = _ok(client.get(f"{API}/matching/runs/{rid}/report/records", params={"side": "matched"}))
+    assert len(m_page["matched"]) == report["matchedPairs"]
+    a_page = _ok(client.get(f"{API}/matching/runs/{rid}/report/records", params={"side": "left_only"}))
+    assert len(a_page["records"]) == report["leftOnly"]
+    b_page = _ok(client.get(f"{API}/matching/runs/{rid}/report/records", params={"side": "right_only"}))
+    assert len(b_page["records"]) == report["rightOnly"]
+
+    xlsx_res = client.get(
+        f"{API}/matching/runs/{rid}/report/export", params={"side": "all", "format": "xlsx"}
+    )
+    assert xlsx_res.status_code == 200
+    wb = openpyxl.load_workbook(BytesIO(xlsx_res.content))
+    assert wb.sheetnames == ["متطابقة", "في A فقط", "في B فقط"]
+    assert wb["متطابقة"].max_row == report["matchedPairs"] + 1
+    assert wb["في A فقط"].max_row == report["leftOnly"] + 1
+    assert wb["في B فقط"].max_row == report["rightOnly"] + 1
+
+    csv_res = client.get(
+        f"{API}/matching/runs/{rid}/report/export", params={"side": "left_only", "format": "csv"}
+    )
+    assert csv_res.status_code == 200
+    text = csv_res.content.decode("utf-8")
+    assert text.startswith("\ufeff")
+    lines = [ln for ln in text.lstrip("\ufeff").splitlines() if ln.strip()]
+    assert len(lines) == report["leftOnly"] + 1
+
+
+def test_length_comparator_filters_exact_character_count(
+    client: TestClient, tmp_path: Path
+) -> None:
+    ws = create_ws(client)
+    f1 = tmp_path / "a.csv"
+    f2 = tmp_path / "b.csv"
+    f1.write_text("code,name\n1234,أحمد\n12345,سالم\n99,خالد\n", encoding="utf-8")
+    f2.write_text("code,name\n5678,أحمد\n54321,نور\n", encoding="utf-8")
+    left_id = worksheets(client, import_file(client, ws, f1)["id"])[0]["id"]
+    right_id = worksheets(client, import_file(client, ws, f2)["id"])[0]["id"]
+
+    prof4 = _ok(
+        client.post(
+            f"{API}/workspaces/{ws}/matching/profiles",
+            json={
+                "name": "طول 4",
+                "sourceWorksheetId": left_id,
+                "targetWorksheetId": right_id,
+                "rules": [
+                    {
+                        "sourceCol": 1,
+                        "targetCol": 1,
+                        "comparator": "length",
+                        "lengthTarget": 4,
+                        "role": "primary",
+                        "weight": 1,
+                    }
+                ],
+            },
+        ),
+        201,
+    )
+    assert prof4["rules"][0]["lengthTarget"] == 4
+    run4 = _run(client, ws, prof4["id"])
+    rep4 = _ok(client.get(f"{API}/matching/runs/{run4['id']}/report"))
+    assert rep4["matchedPairs"] == 1  # only "1234" <-> "5678" have length == 4
+
+    prof9 = _ok(
+        client.post(
+            f"{API}/workspaces/{ws}/matching/profiles",
+            json={
+                "name": "طول 9",
+                "sourceWorksheetId": left_id,
+                "targetWorksheetId": right_id,
+                "rules": [
+                    {
+                        "sourceCol": 1,
+                        "targetCol": 1,
+                        "comparator": "length",
+                        "lengthTarget": 9,
+                        "role": "primary",
+                        "weight": 1,
+                    }
+                ],
+            },
+        ),
+        201,
+    )
+    run9 = _run(client, ws, prof9["id"])
+    rep9 = _ok(client.get(f"{API}/matching/runs/{run9['id']}/report"))
+    assert rep9["matchedPairs"] == 0
+

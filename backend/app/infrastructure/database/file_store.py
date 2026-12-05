@@ -642,6 +642,69 @@ class SqliteFileRepository:
                 for r in rows
             ]
 
+    def append_column(
+        self,
+        workspace_id: str,
+        worksheet_id: str,
+        col_index: int,
+        header: str,
+        inferred_type: str = "text",
+        non_empty: int = 0,
+    ) -> WorksheetColumn:
+        letter = column_letter(col_index)
+        clean_header = " ".join(header.split()) if header else None
+        with self._db(workspace_id).write() as s:
+            ws = s.get(WorksheetRow, worksheet_id)
+            if ws is None:
+                raise NotFoundError("worksheet not found", {"worksheetId": worksheet_id})
+            if col_index > ws.max_col:
+                ws.max_col = col_index
+            existing = s.execute(
+                select(WorksheetColumnRow).where(
+                    WorksheetColumnRow.worksheet_id == worksheet_id,
+                    WorksheetColumnRow.col_index == col_index,
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                s.add(
+                    WorksheetColumnRow(
+                        id=new_id(),
+                        worksheet_id=worksheet_id,
+                        col_index=col_index,
+                        col_letter=letter,
+                        header_text=clean_header,
+                        header_normalized=clean_header.casefold() if clean_header else None,
+                        inferred_type=inferred_type,
+                        stats_json=dumps({"nonEmpty": non_empty}),
+                        is_hidden=0,
+                    )
+                )
+            else:
+                existing.header_text = clean_header
+                existing.header_normalized = clean_header.casefold() if clean_header else None
+                existing.stats_json = dumps({"nonEmpty": non_empty})
+        return WorksheetColumn(
+            col_index=col_index,
+            letter=letter,
+            header=clean_header,
+            inferred_type=inferred_type,
+            is_hidden=False,
+            non_empty=non_empty,
+        )
+
+    def header_record(self, workspace_id: str, worksheet_id: str) -> RecordView | None:
+        with self._db(workspace_id).read() as s:
+            ws = s.get(WorksheetRow, worksheet_id)
+            if ws is None or ws.header_row is None:
+                return None
+            rec = s.execute(
+                select(RecordRow).where(
+                    RecordRow.worksheet_id == worksheet_id,
+                    RecordRow.origin_row == ws.header_row,
+                )
+            ).scalar_one_or_none()
+            return self._record(rec) if rec is not None else None
+
     @staticmethod
     def _record(r: RecordRow) -> RecordView:
         return RecordView(

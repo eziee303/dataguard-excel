@@ -41,6 +41,7 @@ from app.domain.errors import StaleProposalError, ValidationFailedError
 from app.domain.interfaces.files import FileRepository
 from app.domain.interfaces.ports import JobContext, JobRunner, Page, PageRequest
 from app.domain.interfaces.quality import QualityRepository
+from app.domain.rules.cell_edit import MAX_COL
 from app.domain.rules.cleaning import (
     CLEANING_DEFAULT_ENABLED,
     CLEANING_DEFAULT_ORDER,
@@ -55,6 +56,7 @@ from app.domain.rules.cleaning import (
     order_steps,
     value_hash,
 )
+from app.domain.rules.validation import cell_text
 from app.domain.value_objects.cell import CellValue
 
 KIND = "cleaning"
@@ -82,10 +84,19 @@ class PreviewResult:
 
 
 @dataclass(frozen=True, slots=True)
+class AddedColumn:
+    worksheet_id: str
+    col_index: int
+    letter: str
+    header: str
+
+
+@dataclass(frozen=True, slots=True)
 class ApplyResult:
     operation: Operation
     applied: int
     remaining: int
+    added_columns: tuple[AddedColumn, ...] = ()
 
 
 def default_rules() -> list[NewCleaningRule]:
@@ -345,8 +356,17 @@ class CleaningService:
         file_id: str | None,
         acknowledged: tuple[str, ...],
         expected_revision: int | None,
+        output_mode: str = "in_place",
+        column_name: str | None = None,
     ) -> ApplyResult:
-        """Write approved proposals (of one file, at most ``APPLY_LIMIT``) as one operation."""
+        """Write approved proposals (of one file, at most ``APPLY_LIMIT``) as one operation.
+
+        When ``output_mode == "new_column"``, appends a new column per cleaned source column
+        populated with the cleaned/filtered values (plus unchanged rows copied intact), leaving
+        the original column untouched (Feature 4).
+        """
+        if output_mode not in ("in_place", "new_column"):
+            raise ValidationFailedError("unknown outputMode", {"field": "outputMode"})
         if proposal_ids is not None and not 1 <= len(proposal_ids) <= APPLY_LIMIT:
             raise ValidationFailedError("1..10000 proposals per apply", {"field": "proposalIds"})
         chosen, remaining = self._quality.approved_proposals(
@@ -362,6 +382,10 @@ class CleaningService:
             raise StaleProposalError(
                 "cells changed after the proposals were made",
                 {"proposalIds": stale[:50], "count": len(stale)},
+            )
+        if output_mode == "new_column":
+            return self._apply_new_column(
+                workspace_id, run_id, chosen, remaining, acknowledged, expected_revision, column_name
             )
         req = CellSetRequest(
             items=tuple(
@@ -383,3 +407,106 @@ class CleaningService:
             self._quality.mark_stale(workspace_id, [p.id for p in fresh if p.status.value == "stale"])
             raise
         return ApplyResult(operation=op, applied=len(chosen), remaining=remaining)
+
+    def _apply_new_column(
+        self,
+        workspace_id: str,
+        run_id: str,
+        chosen: Sequence[Proposal],
+        remaining: int,
+        acknowledged: tuple[str, ...],
+        expected_revision: int | None,
+        column_name: str | None,
+    ) -> ApplyResult:
+        file_ids = {p.location.file_id for p in chosen}
+        if len(file_ids) != 1:
+            raise ValidationFailedError("an operation edits exactly one file", {"field": "fileId"})
+        target_file = self._files.get_file(workspace_id, next(iter(file_ids)))
+        by_sheet_col: dict[tuple[str, int], dict[str, Proposal]] = {}
+        for p in chosen:
+            col = p.location.col or 0
+            by_sheet_col.setdefault((p.location.worksheet_id, col), {})[p.record_uid] = p
+
+        sheet_ids = sorted({wid for wid, _ in by_sheet_col})
+        custom_label = " ".join(column_name.split()) if column_name and column_name.strip() else None
+        multi_cols = len(by_sheet_col) > 1
+
+        primary_items: list[CellSetItem] = []
+        copy_items: list[CellSetItem] = []
+        planned_cols: list[tuple[str, int, str, int]] = []  # (wid, new_col, header_label, non_empty)
+        stale_ids: list[str] = []
+
+        for wid in sheet_ids:
+            ws = self._files.worksheet(workspace_id, wid)
+            cols = self._files.columns(workspace_id, wid)
+            col_map = {c.col_index: c for c in cols}
+            next_col = max([ws.max_col, *(c.col_index for c in cols), 0])
+            header_rec = self._files.header_record(workspace_id, wid)
+            target = SheetTarget(file=target_file, sheet=ws, columns=tuple(cols), mappings={})
+            all_recs = [rec for batch in scan_rows(self._files, workspace_id, target) for rec in batch]
+
+            src_cols = sorted(sc for w, sc in by_sheet_col if w == wid)
+            for sc in src_cols:
+                next_col += 1
+                if next_col > MAX_COL:
+                    raise ValidationFailedError("column out of range", {"field": "col"})
+                orig_col = col_map.get(sc)
+                orig_hdr = (orig_col.header if orig_col and orig_col.header else None) or (
+                    orig_col.letter if orig_col else str(sc)
+                )
+                if custom_label:
+                    hdr_label = f"{custom_label} ({orig_hdr})" if multi_cols else custom_label
+                else:
+                    hdr_label = f"{orig_hdr} (معدّل)"
+
+                if header_rec is not None:
+                    primary_items.append(CellSetItem(header_rec.uid, next_col, CellValue("s", hdr_label)))
+
+                props_by_uid = by_sheet_col[(wid, sc)]
+                non_empty = 0
+                for rec in all_recs:
+                    cur = rec.current_at(sc)
+                    prop = props_by_uid.get(rec.uid)
+                    if prop is not None:
+                        if value_hash(cur) != value_hash(prop.original):
+                            stale_ids.append(prop.id)
+                            continue
+                        primary_items.append(CellSetItem(rec.uid, next_col, prop.proposed))
+                        if not prop.proposed.is_empty:
+                            non_empty += 1
+                    elif cur is not None and not cur.is_empty:
+                        copied = (
+                            CellValue("s", cell_text(cur))
+                            if target_file.format is FileFormat.CSV or cur.t == "f"
+                            else CellValue(cur.t, cur.raw)
+                        )
+                        copy_items.append(CellSetItem(rec.uid, next_col, copied))
+                        non_empty += 1
+                planned_cols.append((wid, next_col, hdr_label, non_empty))
+
+        if stale_ids:
+            self._quality.mark_stale(workspace_id, stale_ids)
+            raise StaleProposalError(
+                "cells changed after the proposals were made",
+                {"proposalIds": stale_ids[:50], "count": len(stale_ids)},
+            )
+
+        budget = max(0, APPLY_LIMIT - len(primary_items))
+        all_items = [*primary_items[:APPLY_LIMIT], *copy_items[:budget]]
+        req = CellSetRequest(
+            items=tuple(all_items),
+            reason=f"cleaning_column:{run_id}",
+            acknowledged=acknowledged,
+            op_type="cleaning_apply",
+            proposal_ids=tuple(p.id for p in chosen),
+        )
+        op = self._ops.cell_set(workspace_id, req, expected_revision)
+        added: list[AddedColumn] = []
+        for wid, new_col, hdr_label, non_empty in planned_cols:
+            wc = self._files.append_column(
+                workspace_id, wid, new_col, hdr_label, inferred_type="text", non_empty=non_empty
+            )
+            added.append(AddedColumn(wid, wc.col_index, wc.letter, wc.header or hdr_label))
+        return ApplyResult(
+            operation=op, applied=len(chosen), remaining=remaining, added_columns=tuple(added)
+        )

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.fixtures import factory
-from tests.support import API, create_ws, edit, import_file, revision, rows, wait_job, worksheets
+from tests.support import API, create_ws, edit, import_file, revision, rows, save, wait_job, worksheets
 
 
 @pytest.fixture
@@ -418,3 +418,49 @@ def test_cleaning_runs_on_csv_never_change_types(client: TestClient, tmp_path: P
     assert [(x["location"]["ref"], _cv(x["proposedValue"])) for x in props] == [
         ("B2", {"t": "s", "raw": "0123"})
     ]
+
+
+def test_apply_cleaning_as_new_column_preserves_original_and_saves(
+    client: TestClient, dirty: dict[str, Any]
+) -> None:
+    ws, sh = dirty["ws"], dirty["sheet"]
+    run, props = _cleaning_run(client, dirty)
+    name_props = [p["id"] for p in props if p["location"]["col"] == 2]
+    assert name_props
+    url = f"{API}/cleaning/runs/{run['id']}"
+    _ok(client.post(f"{url}/decisions", json={"approve": name_props}))
+
+    out = _ok(
+        client.post(
+            f"{url}/apply",
+            json={
+                "proposalIds": name_props,
+                "outputMode": "new_column",
+                "columnName": "الاسم بعد التنظيف",
+            },
+            headers={"If-Match": revision(client, ws)},
+        )
+    )
+    assert out["applied"] == len(name_props)
+    assert len(out["addedColumns"]) == 1
+    added = out["addedColumns"][0]
+    assert added["header"] == "الاسم بعد التنظيف"
+    new_col = added["colIndex"]
+
+    # Worksheet column metadata includes the appended column
+    detail = _ok(client.get(f"{API}/worksheets/{sh}"))
+    assert any(
+        c["index"] == new_col and c["header"] == "الاسم بعد التنظيف" for c in detail["columns"]
+    )
+
+    # Original column B is untouched, while new_col holds the header + cleaned & copied values
+    all_rows = rows(client, sh, 1, 7)
+    assert all_rows[0]["cells"][new_col - 1]["raw"] == "الاسم بعد التنظيف"
+    assert all_rows[2]["cells"][1]["raw"] == factory.QUALITY_ROWS[1][1]  # original untouched
+    cleaned_val = all_rows[2]["cells"][new_col - 1]["raw"]
+    assert "  " not in cleaned_val and cleaned_val == cleaned_val.strip()
+
+    # Saving the workbook writes the appended column cleanly through OOXML verification
+    saved = save(client, dirty["file"]["id"])
+    assert saved["status"] == "succeeded", saved
+

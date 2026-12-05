@@ -44,6 +44,7 @@ class Comparator(StrEnum):
     NUMERIC_TOLERANCE = "numeric_tolerance"  # |a - b| <= tolerance
     DATE_EQUAL = "date_equal"  # same calendar date (date cells, ISO or day-first text)
     IDENTIFIER = "identifier"  # letters and digits only, digits folded, optional leading zeros
+    LENGTH = "length"  # character-count match: prepared length == target (or == each other)
 
 
 FUZZY = frozenset({Comparator.RATIO, Comparator.TOKEN_SORT, Comparator.TOKEN_SET, Comparator.PARTIAL})
@@ -168,6 +169,7 @@ class MatchField:
     missing_policy: MissingPolicy | None = None  # None = the profile default
     conflict_policy: ConflictPolicy = ConflictPolicy.NONE
     tolerance: float = 0.0  # numeric_tolerance only
+    length_target: int | None = None  # LENGTH only: required character count per side
     id: str = ""
 
     @property
@@ -249,6 +251,8 @@ def check_config(
             raise MatchConfigError("field threshold must be between 0 and 100", {"field": "fieldThreshold"})
         if not (math.isfinite(f.tolerance) and f.tolerance >= 0):
             raise MatchConfigError("tolerance must be >= 0", {"field": "tolerance"})
+        if f.length_target is not None and not 1 <= f.length_target <= 10_000:
+            raise MatchConfigError("lengthTarget must be between 1 and 10000", {"field": "lengthTarget"})
         if self_match and f.source_col != f.target_col:
             raise MatchConfigError("a self match compares a column with itself", {"field": "rules"})
     t = thresholds
@@ -340,7 +344,7 @@ def default_blocking(fields: Sequence[MatchField]) -> tuple[BlockingKey, ...]:
     """Blocking keys derived from the primary fields when the profile defines none."""
     keys: list[BlockingKey] = []
     for f in fields:
-        if f.role is not FieldRole.PRIMARY:
+        if f.role is not FieldRole.PRIMARY or f.comparator is Comparator.LENGTH:
             continue
         if f.comparator in EQUALITY or f.comparator is Comparator.NUMERIC_TOLERANCE:
             if f.comparator is not Comparator.NUMERIC_TOLERANCE or f.tolerance == 0:
@@ -411,6 +415,9 @@ def prepare(cell: CellValue | None, f: MatchField) -> str:
     if f.comparator is Comparator.NUMERIC_TOLERANCE:
         folded = normalize_text(text, replace(f.normalization, punctuation=False))
         return folded.replace(",", "").replace(" ", "")
+    if f.comparator is Comparator.LENGTH:
+        # Compared by character count, not by the text itself.
+        return text.strip()
     return normalize_text(text, f.normalization)
 
 

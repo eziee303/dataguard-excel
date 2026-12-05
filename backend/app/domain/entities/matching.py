@@ -212,3 +212,63 @@ class MatchingTemplate:
     source_profile_id: str | None
     use_count: int
     updated_at: str
+
+
+# ------------------------------------------------------------------- run report (matched / unmatched)
+class ReportSide(StrEnum):
+    MATCHED = "matched"
+    LEFT_ONLY = "left_only"
+    RIGHT_ONLY = "right_only"
+
+
+@dataclass(frozen=True, slots=True)
+class ReportRecord:
+    """One record that is either matched or only on one side (Features 1-3)."""
+
+    uid: str
+    row: int
+    values: tuple[str, ...]  # compared columns, in field order
+
+
+@dataclass(frozen=True, slots=True)
+class MatchedPairView:
+    """A matched pair across the two sheets (Feature 1)."""
+
+    left_uid: str
+    right_uid: str
+    left_row: int
+    right_row: int
+    score: float
+    classification: MatchClass
+    left_values: tuple[str, ...]
+    right_values: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FieldSimilarity:
+    """Per matching column similarity across the files and among matched pairs (Feature 6)."""
+
+    source_col: int
+    target_col: int
+    source_header: str
+    target_header: str
+    avg_similarity: float  # 0..100 among matched pairs
+    file_similarity: float  # 0..100 across all records of the two files
+    compared: int
+
+
+@dataclass(frozen=True, slots=True)
+class RunReportSummary:
+    self_match: bool
+    records_left: int
+    records_right: int
+    matched_left: int
+    matched_right: int
+    matched_pairs: int
+    left_only: int
+    right_only: int
+    similarity_pct: float
+    by_classification: dict[str, int]
+    left_headers: tuple[str, ...]
+    right_headers: tuple[str, ...]
+    fields: tuple[FieldSimilarity, ...]

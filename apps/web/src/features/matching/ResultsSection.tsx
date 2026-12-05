@@ -12,6 +12,7 @@ import { ProblemMessage } from '@/features/workspaces/ProblemMessage';
 import { useWorksheetDetail } from '@/features/files/useFiles';
 
 import { MergeDialog } from './MergeDialog';
+import { RunReportSection } from './RunReportSection';
 import { useDecideGroup, useGroupCounts, useGroupDetail, useGroups, type GroupFilters } from './useMatching';
 
 const CLASSES = ['exact', 'high', 'medium', 'low', 'conflicting'] as const;
@@ -611,6 +612,7 @@ export function ResultsSection({
       <h2 id={`${base}-title`} className="text-base font-semibold">
         {t('matching.results.title')}
       </h2>
+      <RunReportSection workspaceId={workspaceId} run={run} />
       <SimilarityWarning />
       <BlockingStats run={run} />
       {run.stale && run.status === 'completed' && (

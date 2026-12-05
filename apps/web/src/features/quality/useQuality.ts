@@ -279,9 +279,15 @@ function useInvalidateCells(workspaceId: string) {
   const qc = useQueryClient();
   return () =>
     Promise.all(
-      [['files', workspaceId], ['file'], ['history', workspaceId], ['rows'], ['cell']].map((queryKey) =>
-        qc.invalidateQueries({ queryKey }),
-      ),
+      [
+        ['files', workspaceId],
+        ['file'],
+        ['worksheets'],
+        ['worksheet'],
+        ['history', workspaceId],
+        ['rows'],
+        ['cell'],
+      ].map((queryKey) => qc.invalidateQueries({ queryKey })),
     );
 }
 
@@ -369,7 +375,13 @@ export function useProposalMutations(workspaceId: string, runId: string | null) 
     onSuccess: invalidate,
   });
   const apply = useMutation({
-    mutationFn: async (input: { fileId?: string; proposalIds?: string[]; acknowledged?: string[] }) =>
+    mutationFn: async (input: {
+      fileId?: string;
+      proposalIds?: string[];
+      acknowledged?: string[];
+      outputMode?: 'in_place' | 'new_column';
+      columnName?: string | null;
+    }) =>
       (
         await applyCleaningProposals({
           path: { run_id: runId ?? '' },
@@ -377,6 +389,9 @@ export function useProposalMutations(workspaceId: string, runId: string | null) 
             fileId: input.fileId ?? null,
             proposalIds: input.proposalIds ?? null,
             acknowledgedRisks: input.acknowledged ?? [],
+            ...(input.outputMode === 'new_column'
+              ? { outputMode: 'new_column' as const, columnName: input.columnName ?? null }
+              : {}),
           },
           headers: { 'if-match': await ifMatch(workspaceId) },
           throwOnError: true,

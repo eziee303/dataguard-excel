@@ -36,6 +36,7 @@ export const COMPARATORS = [
   'partial',
   'date_equal',
   'numeric_tolerance',
+  'length',
 ] as const satisfies readonly MatchFieldDto['comparator'][];
 const ROLES = ['primary', 'secondary', 'excluded'] as const satisfies readonly NonNullable<
   MatchFieldDto['role']
@@ -585,7 +586,11 @@ export function ProfileEditor({
                           id={`${rid}-c`}
                           value={r.comparator}
                           onChange={(e) => {
-                            setRule(i, { comparator: e.target.value as MatchFieldDto['comparator'] });
+                            const next = e.target.value as MatchFieldDto['comparator'];
+                            setRule(i, {
+                              comparator: next,
+                              lengthTarget: next === 'length' ? (r.lengthTarget ?? null) : null,
+                            });
                           }}
                         >
                           {COMPARATORS.map((c) => (
@@ -603,6 +608,18 @@ export function ProfileEditor({
                             step={0.01}
                             onChange={(v) => {
                               setRule(i, { tolerance: v ?? 0 });
+                            }}
+                          />
+                        )}
+                        {r.comparator === 'length' && (
+                          <NumberField
+                            label={t('matching.rules.lengthTarget')}
+                            value={r.lengthTarget}
+                            min={1}
+                            max={10000}
+                            step={1}
+                            onChange={(v) => {
+                              setRule(i, { lengthTarget: v === null ? null : Math.round(v) });
                             }}
                           />
                         )}

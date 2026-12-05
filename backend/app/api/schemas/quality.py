@@ -8,7 +8,7 @@ from pydantic import Field
 
 from app.api.schemas.base import ApiModel
 from app.api.schemas.files import CellValueDto, OperationDto
-from app.application.use_cases.cleaning import ApplyResult, CleaningRuleInput, PreviewResult
+from app.application.use_cases.cleaning import AddedColumn, ApplyResult, CleaningRuleInput, PreviewResult
 from app.application.use_cases.validation import RuleInput
 from app.domain.entities.quality import (
     CanonicalField,
@@ -543,17 +543,44 @@ class DecisionsDto(ApiModel):
         return cls(changed=d.changed, stale=d.stale, counts=d.counts)
 
 
+OutputModeDto = Literal["in_place", "new_column"]
+
+
+class AddedColumnDto(ApiModel):
+    worksheet_id: str
+    col_index: int
+    letter: str
+    header: str
+
+    @classmethod
+    def of(cls, c: AddedColumn) -> AddedColumnDto:
+        return cls(
+            worksheet_id=c.worksheet_id,
+            col_index=c.col_index,
+            letter=c.letter,
+            header=c.header,
+        )
+
+
 class ApplyRequest(ApiModel):
     proposal_ids: list[str] | None = Field(default=None, min_length=1, max_length=10_000)
     file_id: str | None = Field(default=None, max_length=64)
     acknowledged_risks: list[str] = Field(default_factory=list, max_length=50)
+    output_mode: OutputModeDto = "in_place"
+    column_name: str | None = Field(default=None, max_length=120)
 
 
 class ApplyDto(ApiModel):
     operation: OperationDto
     applied: int
     remaining: int
+    added_columns: list[AddedColumnDto] = Field(default_factory=list)
 
     @classmethod
     def of(cls, r: ApplyResult) -> ApplyDto:
-        return cls(operation=OperationDto.of(r.operation), applied=r.applied, remaining=r.remaining)
+        return cls(
+            operation=OperationDto.of(r.operation),
+            applied=r.applied,
+            remaining=r.remaining,
+            added_columns=[AddedColumnDto.of(c) for c in r.added_columns],
+        )

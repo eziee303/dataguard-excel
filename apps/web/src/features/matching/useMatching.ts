@@ -3,24 +3,32 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   applyMatchingTemplate,
   createMatchingProfile,
-  deleteMatchingTemplate,
-  listMatchingTemplates,
   decideMatchGroup,
   deleteMatchingProfile,
+  deleteMatchingTemplate,
   getMatchGroup,
   getMatchGroupCounts,
   getMatchingRun,
+  getMatchingRunReport,
   listMatchGroups,
   listMatchingProfiles,
+  listMatchingRunReportRecords,
   listMatchingRuns,
+  listMatchingTemplates,
   startMatchingRun,
   suggestMatchingColumns,
   updateMatchingProfile,
+  type ExportMatchingRunReportData,
   type GroupDecisionRequest,
   type ListMatchGroupsData,
   type MatchingProfileWrite,
   type MatchingRunDto,
+  type ReportRecordsPageDto,
 } from '@/api/client';
+
+export type ReportSideDto = ReportRecordsPageDto['side'];
+export type ExportSideDto = NonNullable<NonNullable<ExportMatchingRunReportData['query']>['side']>;
+export type ExportFormatDto = NonNullable<NonNullable<ExportMatchingRunReportData['query']>['format']>;
 
 const PAGE = 50;
 const RUN_DONE: ReadonlySet<MatchingRunDto['status']> = new Set([
@@ -213,5 +221,40 @@ export function useDecideGroup(workspaceId: string) {
       void qc.invalidateQueries({ queryKey: [...matchingKey(workspaceId), 'groups'] });
       void qc.invalidateQueries({ queryKey: [...matchingKey(workspaceId), 'counts'] });
     },
+  });
+}
+
+// ------------------------------------------------------------------ run report (Features 1-3, 6)
+export const reportExportUrl = (
+  runId: string,
+  side: ExportSideDto = 'all',
+  format: ExportFormatDto = 'xlsx',
+) =>
+  `/api/v1/matching/runs/${encodeURIComponent(runId)}/report/export?side=${encodeURIComponent(side)}&format=${encodeURIComponent(format)}`;
+
+export function useRunReportSummary(workspaceId: string, runId: string | null) {
+  return useQuery({
+    queryKey: [...matchingKey(workspaceId), 'report', runId],
+    enabled: runId !== null,
+    queryFn: async ({ signal }) =>
+      (await getMatchingRunReport({ path: { run_id: runId ?? '' }, signal, throwOnError: true })).data,
+  });
+}
+
+export function useRunReportRecords(workspaceId: string, runId: string | null, side: ReportSideDto | null) {
+  return useInfiniteQuery({
+    queryKey: [...matchingKey(workspaceId), 'reportRecords', runId, side],
+    enabled: runId !== null && side !== null,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      (
+        await listMatchingRunReportRecords({
+          path: { run_id: runId ?? '' },
+          query: { side: side ?? 'matched', limit: 100, cursor: pageParam ?? null },
+          signal,
+          throwOnError: true,
+        })
+      ).data,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }

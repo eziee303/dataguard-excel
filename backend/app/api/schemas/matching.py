@@ -12,16 +12,21 @@ from app.api.schemas.quality import RunStatusDto
 from app.application.use_cases.matching import ColumnSuggestion, TemplateMatch
 from app.domain.entities.matching import (
     Candidate,
+    FieldSimilarity,
     GroupAction,
     GroupCounts,
     GroupDetail,
     GroupStatus,
+    MatchedPairView,
     MatchGroup,
     MatchingProfile,
     MatchingRun,
     MatchingTemplate,
     ProfileInput,
     RecordValues,
+    ReportRecord,
+    ReportSide,
+    RunReportSummary,
     Side,
 )
 from app.domain.rules.matching import (
@@ -51,6 +56,7 @@ ComparatorDto = Literal[
     "numeric_tolerance",
     "date_equal",
     "identifier",
+    "length",
 ]
 RoleDto = Literal["primary", "secondary", "excluded"]
 MissingDto = Literal["skip", "penalize"]
@@ -112,6 +118,7 @@ class MatchFieldDto(ApiModel):
     missing_policy: MissingDto | None = None
     conflict_policy: ConflictDto = "none"
     tolerance: float = Field(default=0.0, ge=0, le=1e12)
+    length_target: int | None = Field(default=None, ge=1, le=10_000)
 
     def to_domain(self) -> MatchField:
         return MatchField(
@@ -126,6 +133,7 @@ class MatchFieldDto(ApiModel):
             missing_policy=MissingPolicy(self.missing_policy) if self.missing_policy else None,
             conflict_policy=ConflictPolicy(self.conflict_policy),
             tolerance=self.tolerance,
+            length_target=self.length_target,
         )
 
     @classmethod
@@ -143,6 +151,7 @@ class MatchFieldDto(ApiModel):
             missing_policy=f.missing_policy.value if f.missing_policy else None,
             conflict_policy=f.conflict_policy.value,
             tolerance=f.tolerance,
+            length_target=f.length_target,
         )
 
 
@@ -550,3 +559,110 @@ class TemplateMatchDto(ApiModel):
             blocking=BlockingDto.of(m.blocking),
             missing_value_policy=m.missing_policy.value,
         )
+
+
+# ------------------------------------------------------------------ run report (Features 1-3, 6)
+ReportSideDto = Literal["matched", "left_only", "right_only"]
+ExportSideDto = Literal["all", "matched", "left_only", "right_only"]
+ExportFormatDto = Literal["xlsx", "csv"]
+assert set(get_args(ReportSideDto)) == {s.value for s in ReportSide}
+
+
+class FieldSimilarityDto(ApiModel):
+    source_col: int
+    target_col: int
+    source_header: str
+    target_header: str
+    avg_similarity: float
+    file_similarity: float
+    compared: int
+
+    @classmethod
+    def of(cls, f: FieldSimilarity) -> FieldSimilarityDto:
+        return cls(
+            source_col=f.source_col,
+            target_col=f.target_col,
+            source_header=f.source_header,
+            target_header=f.target_header,
+            avg_similarity=f.avg_similarity,
+            file_similarity=f.file_similarity,
+            compared=f.compared,
+        )
+
+
+class RunReportSummaryDto(ApiModel):
+    self_match: bool
+    records_left: int
+    records_right: int
+    matched_left: int
+    matched_right: int
+    matched_pairs: int
+    left_only: int
+    right_only: int
+    similarity_pct: float
+    by_classification: dict[str, int]
+    left_headers: list[str]
+    right_headers: list[str]
+    fields: list[FieldSimilarityDto]
+
+    @classmethod
+    def of(cls, s: RunReportSummary) -> RunReportSummaryDto:
+        return cls(
+            self_match=s.self_match,
+            records_left=s.records_left,
+            records_right=s.records_right,
+            matched_left=s.matched_left,
+            matched_right=s.matched_right,
+            matched_pairs=s.matched_pairs,
+            left_only=s.left_only,
+            right_only=s.right_only,
+            similarity_pct=s.similarity_pct,
+            by_classification=s.by_classification,
+            left_headers=list(s.left_headers),
+            right_headers=list(s.right_headers),
+            fields=[FieldSimilarityDto.of(f) for f in s.fields],
+        )
+
+
+class MatchedPairViewDto(ApiModel):
+    left_uid: str
+    right_uid: str
+    left_row: int
+    right_row: int
+    score: float
+    classification: MatchClassDto
+    left_values: list[str]
+    right_values: list[str]
+
+    @classmethod
+    def of(cls, p: MatchedPairView) -> MatchedPairViewDto:
+        return cls(
+            left_uid=p.left_uid,
+            right_uid=p.right_uid,
+            left_row=p.left_row,
+            right_row=p.right_row,
+            score=round(p.score, 1),
+            classification=p.classification.value,
+            left_values=list(p.left_values),
+            right_values=list(p.right_values),
+        )
+
+
+class ReportRecordDto(ApiModel):
+    uid: str
+    row: int
+    values: list[str]
+
+    @classmethod
+    def of(cls, r: ReportRecord) -> ReportRecordDto:
+        return cls(uid=r.uid, row=r.row, values=list(r.values))
+
+
+class ReportRecordsPageDto(ApiModel):
+    side: ReportSideDto
+    left_headers: list[str]
+    right_headers: list[str]
+    matched: list[MatchedPairViewDto] = Field(default_factory=list)
+    records: list[ReportRecordDto] = Field(default_factory=list)
+    next_cursor: str | None = None
+
