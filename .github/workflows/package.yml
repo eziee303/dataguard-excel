@@ -13,6 +13,7 @@ on:
       - scripts/windows/**
       - scripts/build_package.sh
       - scripts/package_smoke.py
+      - backend/app/desktop.py
       - backend/app/launcher.py
       - backend/app/core/config.py
       - backend/requirements*.lock
@@ -72,6 +73,7 @@ jobs:
         with:
           name: DataGuardExcel-win-x64
           path: |
+            release/DataGuardExcel-Setup-*-win-x64.exe
             release/*.zip
             release/*.sha256
             release/build-info.json
@@ -94,8 +96,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - name: Install uv
-        run: python -m pip install "uv==${UV_VERSION}"
+      - name: Install uv and NSIS
+        run: |
+          python -m pip install "uv==${UV_VERSION}"
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis
 
       - name: Backend dev environment
         working-directory: backend

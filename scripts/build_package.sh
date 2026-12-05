@@ -41,6 +41,19 @@ cat "$REPO/packaging/NOTICES_HEADER.md" "$REPO/docs/reports/licenses_runtime.md"
 tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" DataGuardExcel
 (cd "$OUT" && sha256sum "$NAME.tar.gz" >"$NAME.tar.gz.sha256")
 
+# Validate the Windows NSIS Setup.exe script when makensis is available on Linux/macOS
+if command -v makensis >/dev/null 2>&1; then
+  NSIS_PROBE="$OUT/build/nsis-probe.exe"
+  mkdir -p "$OUT/build"
+  makensis -WX -INPUTCHARSET UTF8 -V2 \
+    -DAPP_VERSION="$VERSION" \
+    -DPKG_DIR="$OUT/DataGuardExcel" \
+    -DOUT_EXE="$NSIS_PROBE" \
+    -DICON_FILE="$REPO/packaging/assets/DataGuardExcel.ico" \
+    "$REPO/packaging/installer.nsi"
+  rm -f "$NSIS_PROBE"
+fi
+
 bytes=$(du -sb "$OUT/DataGuardExcel" | cut -f1)
 files=$(find "$OUT/DataGuardExcel" -type f | wc -l)
 archive=$(stat -c %s "$OUT/$NAME.tar.gz")

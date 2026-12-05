@@ -5,9 +5,11 @@ duplicate detection, cell-by-cell reconciliation, and surgical format-preserving
 Arabic-first (RTL) UI with full English (LTR) support. Original workbooks are never modified; all edits
 go to audited working copies with full Undo/Redo and tamper-evident audit logging.
 
-**V1 scope** (`docs/SCOPE_V1.md`): a local **web app that runs 100% without internet** — no desktop wrapper.
-Shipped as a ready-to-run folder with `DataGuardExcel.exe`, which starts the loopback server (`127.0.0.1`)
-and opens the browser via a one-time sign-in link.
+**V1 Desktop & Offline runtime**: runs **100% offline** on Windows as a standalone desktop program.
+Shipped as a Windows Installer (`DataGuardExcel-Setup-0.1.0-win-x64.exe` — creates a Desktop icon and
+Start Menu shortcut without needing Admin rights) as well as a portable folder zip. Clicking the Desktop
+icon starts `DataGuardExcel.exe` silently (`console=False`, loopback `127.0.0.1` only) and opens a
+dedicated, chromeless desktop application window immediately; closing the window stops the local server.
 
 > **Status: V1 Release Candidate (`0.1.0` — Phases 0–10 complete).**
 > All CI gates, architecture boundaries, 595 backend tests (`89.78%` coverage), 69 frontend Vitest tests
@@ -57,7 +59,7 @@ Windows: `scripts\windows\setup.ps1`, then `scripts\windows\dev.ps1`.
 |---|---|---|
 | Development | `scripts/dev.sh` (backend + Vite with `/api` proxy) | `http://127.0.0.1:5173` |
 | Local web (built UI served by the backend) | `npm run build && backend/.venv/bin/python -m app` (`--no-browser` prints the one-time link; `--port N` fixes the port) | printed link |
-| Packaged folder (Windows release) | `DataGuardExcel\DataGuardExcel.exe` from `DataGuardExcel-0.1.0-win-x64.zip` | opens the default browser automatically |
+| Packaged Windows Desktop App | `DataGuardExcel-Setup-0.1.0-win-x64.exe` → Desktop shortcut `DataGuard Excel` | opens standalone desktop window immediately |
 
 The backend only ever binds `127.0.0.1`. Interactive API docs (Swagger/ReDoc) are disabled because
 they load assets from a CDN; the contract is at `/api/v1/openapi.json`.

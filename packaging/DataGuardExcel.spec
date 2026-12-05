@@ -2,9 +2,9 @@
 #
 #   pyinstaller --noconfirm --clean --distpath <out> --workpath <work> packaging/DataGuardExcel.spec
 #
-# Output (onedir, no unpacking to %TEMP%, no UPX — friendlier to antivirus, RM-06):
+# Output (onedir, GUI subsystem with console=False, no unpacking to %TEMP%, no UPX — instant startup):
 #   DataGuardExcel/
-#     DataGuardExcel.exe        console launcher (the window shows the status; closing it stops)
+#     DataGuardExcel.exe        GUI desktop launcher (opens standalone app window; no black console)
 #     _internal/                Python runtime + backend + web/ (the built frontend)
 #
 # Inputs: DG_WEB_DIST (default apps/web/dist, must contain index.html), the backend sources and
@@ -123,7 +123,7 @@ exe = EXE(  # noqa: F821
     [],
     exclude_binaries=True,
     name="DataGuardExcel",
-    console=True,
+    console=False,
     icon=str(ICON),
     version=version_file,
     upx=False,

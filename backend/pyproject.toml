@@ -106,7 +106,7 @@ plugins = ["pydantic.mypy"]
 packages = ["app"]
 
 [[tool.mypy.overrides]]
-module = ["lxml.*", "openpyxl.*", "xlrd.*", "python_calamine.*", "rapidfuzz.*"]
+module = ["lxml.*", "openpyxl.*", "xlrd.*", "python_calamine.*", "rapidfuzz.*", "psutil", "psutil.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- coverage

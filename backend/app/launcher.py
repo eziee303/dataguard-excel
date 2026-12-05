@@ -2,17 +2,17 @@
 
 1. Single instance: an OS lock on ``data/run/instance.lock``. If another instance holds it, ask that
    instance for a fresh one-time code (``instance.json`` holds its port and a local secret), open
-   the browser on it and exit.
+   the desktop app window (or browser fallback) on it and exit.
 2. Bind a free port on 127.0.0.1 (the socket is handed to Uvicorn, so there is no bind race).
 3. Generate the per-run secrets and a one-time bootstrap code (OTP).
-4. Start Uvicorn in this process, wait for ``/api/v1/system/health``, then open the default browser
-   on ``http://127.0.0.1:<port>/auth/bootstrap?otp=…``.
-5. Stop on Ctrl+C / Ctrl+Break / console close / ``POST /api/v1/system/shutdown``; remove
-   ``instance.json``. On Windows a console control handler turns "close window" into a graceful
-   shutdown (Windows ends the process a few seconds after the handler returns).
+4. Start Uvicorn in this process, wait for ``/api/v1/system/health``, then open the standalone
+   desktop window (Edge/Chromium ``--app`` mode on ``http://127.0.0.1:<port>/auth/bootstrap?otp=…``,
+   falling back to the default browser if unavailable).
+5. Stop automatically when the desktop window closes, or on Ctrl+C / Ctrl+Break / console close /
+   ``POST /api/v1/system/shutdown``; remove ``instance.json``.
 
-Packaged (Phase 9): ``packaging/entry.py`` calls :func:`main`; a startup failure keeps the console
-window open (``Press Enter``) so the message can be read.
+Packaged (Windows ``DataGuardExcel.exe``): built with ``console=False`` (zero black console window);
+startup errors display a native Windows ``MessageBoxW`` dialog when ``stderr`` is unavailable.
 """
 
 from __future__ import annotations
@@ -31,15 +31,18 @@ import webbrowser
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, Literal
 
 import structlog
 import uvicorn
 
 from app.core.config import LOOPBACK_HOST, Settings, get_settings, is_frozen
 from app.core.logging import configure_logging
+from app.desktop import DesktopWindow, open_desktop_window
 from app.main import create_app
 from app.security.tokens import LAUNCHER_HEADER, SessionAuthority
+
+UiMode = Literal["desktop", "browser", "none"]
 
 log = structlog.get_logger("dataguard.launcher")
 
@@ -190,17 +193,27 @@ def request_otp_from_running(info: InstanceInfo) -> str | None:
     return otp if isinstance(otp, str) else None
 
 
+def _emit(text: str, *, err: bool = False) -> None:
+    """Null-safe stream output (``stdout``/``stderr`` are ``None`` in ``console=False`` GUI builds)."""
+    stream = sys.stderr if err else sys.stdout
+    if stream is None:
+        return
+    with contextlib.suppress(OSError, ValueError):
+        stream.write(text + "\n")
+        stream.flush()
+
+
 def _announce(url: str, *, opened: bool) -> None:
     lines = [
-        "DataGuard Excel يعمل الآن — أغلق هذه النافذة لإيقافه.",
-        "DataGuard Excel is running — close this window to stop it.",
+        "DataGuard Excel يعمل الآن — أغلق نافذة البرنامج لإيقافه.",
+        "DataGuard Excel is running — close the application window to stop it.",
         "رابط الدخول لمرة واحدة / one-time sign-in link:"
         if not opened
-        else "تم فتح المتصفح / browser opened.",
+        else "تم فتح البرنامج / application window opened.",
     ]
     if not opened:
         lines.append(url)
-    print("\n".join(lines), flush=True)
+    _emit("\n".join(lines))
 
 
 # --------------------------------------------------------------------------- console (Windows)
@@ -293,28 +306,52 @@ def _instance(settings: Settings) -> Iterator[InstanceLock | None]:
         lock.release()
 
 
-def run(settings: Settings, *, open_browser: bool, fixed_port: bool) -> int:
+def _attach_parent_console_if_needed(ui_mode: UiMode) -> None:  # pragma: no cover - Windows GUI CLI bridge
+    """Allow ``DataGuardExcel.exe --no-browser`` (built with ``console=False``) to receive
+    ``CTRL_BREAK_EVENT`` from a parent test/PowerShell console without popping up a CMD window."""
+    if sys.platform == "win32" and is_frozen() and ui_mode == "none":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.AttachConsole(ctypes.c_ulong(0xFFFFFFFF))
+
+
+def _show_windows_error_dialog(message: str) -> None:  # pragma: no cover - Windows GUI dialog
+    if sys.platform == "win32" and is_frozen() and sys.stderr is None:
+        import ctypes
+
+        with contextlib.suppress(OSError, AttributeError):
+            ctypes.windll.user32.MessageBoxW(0, message, CONSOLE_TITLE, 0x00000010)
+
+
+def run(
+    settings: Settings,
+    *,
+    open_browser: bool = True,
+    fixed_port: bool,
+    ui_mode: UiMode | None = None,
+) -> int:
+    resolved_mode: UiMode = ui_mode if ui_mode is not None else ("desktop" if open_browser else "none")
+    _attach_parent_console_if_needed(resolved_mode)
     configure_logging(settings.log_dir, settings.log_level, console=False)
     stopped = threading.Event()
     try:
-        return _run_locked(settings, open_browser=open_browser, fixed_port=fixed_port, stopped=stopped)
+        return _run_locked(settings, ui_mode=resolved_mode, fixed_port=fixed_port, stopped=stopped)
     finally:
         stopped.set()
 
 
-def _run_locked(settings: Settings, *, open_browser: bool, fixed_port: bool, stopped: threading.Event) -> int:
+def _run_locked(settings: Settings, *, ui_mode: UiMode, fixed_port: bool, stopped: threading.Event) -> int:
     with _instance(settings) as lock:
         if lock is None:
-            return _hand_over_to_running(settings, open_browser=open_browser)
+            return _hand_over_to_running(settings, ui_mode=ui_mode)
         try:
             sock = bind_loopback(settings.port if fixed_port else 0)
         except OSError as exc:
             log.error("launcher.bind_failed", port=settings.port, error_type=type(exc).__name__)
-            print(
-                f"تعذر استخدام المنفذ {settings.port} / port {settings.port} unavailable: {exc.strerror}",
-                file=sys.stderr,
-                flush=True,
-            )
+            msg = f"تعذر استخدام المنفذ {settings.port} / port {settings.port} unavailable: {exc.strerror}"
+            _emit(msg, err=True)
+            _show_windows_error_dialog(msg)
             return 2
         port = int(sock.getsockname()[1])
         settings = settings.model_copy(update={"port": port})
@@ -322,9 +359,11 @@ def _run_locked(settings: Settings, *, open_browser: bool, fixed_port: bool, sto
         InstanceInfo(pid=os.getpid(), port=port, secret=auth.launcher_secret).write(settings.run_dir)
 
         server_ref: dict[str, uvicorn.Server] = {}
+        window_holder: list[DesktopWindow] = []
 
         def request_shutdown() -> None:
-            server_ref["server"].should_exit = True
+            if "server" in server_ref:
+                server_ref["server"].should_exit = True
 
         app = create_app(settings, auth=auth, request_shutdown=request_shutdown)
         config = uvicorn.Config(
@@ -336,8 +375,7 @@ def _run_locked(settings: Settings, *, open_browser: bool, fixed_port: bool, sto
             server_header=False,
             proxy_headers=False,
             lifespan="on",
-            # Closing the console must not wait for idle browser connections (Windows kills the
-            # process ~5 s after the close event).
+            # Closing the window/console must not wait for idle keep-alive sockets.
             timeout_graceful_shutdown=3,
         )
         server = LauncherServer(config)
@@ -345,47 +383,73 @@ def _run_locked(settings: Settings, *, open_browser: bool, fixed_port: bool, sto
         console_callback = install_console_handler(console_event_handler(request_shutdown, stopped))
         base = settings.dev_origin or f"http://{LOOPBACK_HOST}:{port}"
 
+        def _watch_window(win: DesktopWindow) -> None:
+            if win.wait_until_closed(stopped):
+                log.info("launcher.window_closed_stopping")
+                request_shutdown()
+
         def after_ready() -> None:
             if not wait_for_health(port, is_alive=lambda: not server.should_exit):
                 log.error("launcher.health_timeout", port=port)
                 return
             url = bootstrap_url(base, auth.issue_otp())
-            opened = open_browser and webbrowser.open(url)
-            _announce(url, opened=bool(opened))
-            log.info("launcher.ready", port=port, browser_opened=bool(opened))
+            opened = False
+            mode_used = "none"
+            if ui_mode == "desktop":
+                win = open_desktop_window(url, settings.data_dir)
+                if win is not None:
+                    window_holder.append(win)
+                    opened = True
+                    mode_used = "desktop"
+                    threading.Thread(
+                        target=_watch_window, args=(win,), name="dg-window-watch", daemon=True
+                    ).start()
+                else:
+                    opened = bool(webbrowser.open(url))
+                    mode_used = "browser" if opened else "none"
+            elif ui_mode == "browser":
+                opened = bool(webbrowser.open(url))
+                mode_used = "browser" if opened else "none"
+            _announce(url, opened=opened)
+            log.info("launcher.ready", port=port, browser_opened=opened, ui_mode=mode_used)
 
         threading.Thread(target=after_ready, name="dg-launcher-ready", daemon=True).start()
         log.info("launcher.starting", port=port, data_dir=str(settings.data_dir))
         try:
             server.run(sockets=[sock])
         finally:
+            stopped.set()
+            for win in window_holder:
+                win.close()
             sock.close()
             log.info("launcher.stopped")
             del console_callback
     return 0
 
 
-def _hand_over_to_running(settings: Settings, *, open_browser: bool) -> int:
+def _hand_over_to_running(settings: Settings, *, ui_mode: UiMode) -> int:
     info = InstanceInfo.read(settings.run_dir)
     otp = request_otp_from_running(info) if info else None
     if info is None or otp is None:
-        print(
-            "DataGuard Excel يعمل بالفعل لكن تعذر الاتصال به. / Already running but not reachable.",
-            file=sys.stderr,
-            flush=True,
-        )
+        msg = "DataGuard Excel يعمل بالفعل لكن تعذر الاتصال به. / Already running but not reachable."
+        _emit(msg, err=True)
+        _show_windows_error_dialog(msg)
         return 1
     url = bootstrap_url(settings.dev_origin or f"http://{LOOPBACK_HOST}:{info.port}", otp)
-    opened = open_browser and webbrowser.open(url)
-    print("DataGuard Excel يعمل بالفعل — تم فتح المتصفح عليه. / Already running.", flush=True)
+    opened = False
+    if ui_mode == "desktop":
+        win = open_desktop_window(url, settings.data_dir)
+        opened = win is not None or bool(webbrowser.open(url))
+    elif ui_mode == "browser":
+        opened = bool(webbrowser.open(url))
+    _emit("DataGuard Excel يعمل بالفعل — تم فتح البرنامج عليه. / Already running.")
     if not opened:
-        print(url, flush=True)
+        _emit(url)
     return 0
 
 
 def _pause_before_exit(code: int) -> None:
-    """Packaged on Windows the console closes with the process; keep it open after a failure so the
-    user can read why (only when a person is at the console)."""
+    """When invoked from an interactive terminal on Windows, keep the message visible on failure."""
     if sys.platform == "win32" and code != 0 and is_frozen():
         stdin = sys.stdin
         if stdin is not None and stdin.isatty():
@@ -399,11 +463,9 @@ def main(argv: list[str] | None = None) -> int:
         code = _main(argv)
     except Exception as exc:
         log.exception("launcher.failed")
-        print(
-            f"تعذر تشغيل DataGuard Excel / DataGuard Excel could not start: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-            flush=True,
-        )
+        msg = f"تعذر تشغيل DataGuard Excel / DataGuard Excel could not start: {type(exc).__name__}: {exc}"
+        _emit(msg, err=True)
+        _show_windows_error_dialog(msg)
         code = 1
     _pause_before_exit(code)
     return code
@@ -411,8 +473,21 @@ def main(argv: list[str] | None = None) -> int:
 
 def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="DataGuardExcel", description="DataGuard Excel (local, offline)")
-    parser.add_argument(
-        "--no-browser", action="store_true", help="print the sign-in link instead of opening it"
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--desktop",
+        action="store_true",
+        help="open in a standalone desktop application window (default)",
+    )
+    mode_group.add_argument(
+        "--browser",
+        action="store_true",
+        help="open in a regular tab of the default web browser",
+    )
+    mode_group.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="print the sign-in link instead of opening a window",
     )
     parser.add_argument("--port", type=int, default=None, help="fixed port (default: a free port)")
     args = parser.parse_args(argv)
@@ -420,7 +495,8 @@ def _main(argv: list[str] | None) -> int:
     fixed = args.port is not None or "DG_PORT" in os.environ
     if args.port is not None:
         settings = settings.model_copy(update={"port": args.port})
-    return run(settings, open_browser=not args.no_browser, fixed_port=fixed)
+    ui_mode: UiMode = "none" if args.no_browser else ("browser" if args.browser else "desktop")
+    return run(settings, open_browser=ui_mode != "none", fixed_port=fixed, ui_mode=ui_mode)
 
 
 if __name__ == "__main__":

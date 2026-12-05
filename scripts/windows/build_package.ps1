@@ -5,16 +5,18 @@
 #
 # Requires: Python 3.13 (python.org, x64), Node 24 LTS, uv 0.13.x (`py -3.13 -m pip install uv==0.13.10`).
 # Output (in -OutDir, default <repo>\release):
-#   DataGuardExcel\                      DataGuardExcel.exe + _internal\ (runtime, backend, web\)
-#                                        + README.txt + THIRD_PARTY_LICENSES.md
-#   DataGuardExcel-<ver>-win-x64.zip     the distribution (contains the DataGuardExcel\ folder)
+#   DataGuardExcel-Setup-<ver>-win-x64.exe          Windows desktop installer (Desktop + Start Menu icons)
+#   DataGuardExcel-Setup-<ver>-win-x64.exe.sha256
+#   DataGuardExcel\                                 DataGuardExcel.exe (GUI, no black console) + _internal\
+#   DataGuardExcel-<ver>-win-x64.zip                portable folder archive
 #   DataGuardExcel-<ver>-win-x64.zip.sha256
-#   build-info.json                      version, commit, size, file count, build time, Defender result
-# Works in Windows PowerShell 5.1 and PowerShell 7. No network is needed after `npm ci` / `uv pip`.
+#   build-info.json                                 version, commit, sizes, hashes, Defender result
+# Works in Windows PowerShell 5.1 and PowerShell 7. Requires NSIS 3 (`winget install NSIS.NSIS`) unless -SkipInstaller.
 [CmdletBinding()]
 param(
   [string]$OutDir,
   [switch]$SkipFrontend,
+  [switch]$SkipInstaller,
   [switch]$SkipScan,
   [string]$CertThumbprint,
   [string]$TimestampUrl = 'http://timestamp.digicert.com'
@@ -86,6 +88,7 @@ if (-not (Test-Path $Exe)) { throw "build produced no $Exe" }
 
 # 5. Optional Authenticode signature (RM-06): certificate in the CurrentUser\My store
 $signed = $false
+$cert = $null
 if ($CertThumbprint) {
   $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $CertThumbprint }
   if (-not $cert) { throw "certificate $CertThumbprint not found in Cert:\CurrentUser\My" }
@@ -94,19 +97,66 @@ if ($CertThumbprint) {
   $signed = $true
 }
 
-# 6. Defender scan of the folder (no remediation: report only)
+# 6. Windows Desktop Setup.exe Installer (NSIS 3 Modern UI, Arabic RTL + Desktop Shortcut)
+function Find-MakeNsis {
+  $cmd = Get-Command 'makensis.exe' -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $candidates = @(
+    (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+    (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\NSIS\makensis.exe')
+  )
+  foreach ($c in $candidates) { if ($c -and (Test-Path $c)) { return $c } }
+  return $null
+}
+
+$SetupName = "DataGuardExcel-Setup-$Version-win-x64.exe"
+$SetupExe = Join-Path $OutDir $SetupName
+$setupHash = $null
+$setupMb = $null
+if (-not $SkipInstaller) {
+  $makensis = Find-MakeNsis
+  if (-not $makensis) {
+    throw "makensis.exe (NSIS 3) not found. Install NSIS (`winget install NSIS.NSIS`) or pass -SkipInstaller."
+  }
+  if (Test-Path $SetupExe) { Remove-Item $SetupExe -Force }
+  Invoke-Native $makensis @(
+    '-WX', '-INPUTCHARSET', 'UTF8', '-V2',
+    "-DAPP_VERSION=$Version",
+    "-DPKG_DIR=$Pkg",
+    "-DOUT_EXE=$SetupExe",
+    "-DICON_FILE=$(Join-Path $Root 'packaging\assets\DataGuardExcel.ico')",
+    (Join-Path $Root 'packaging\installer.nsi')
+  )
+  if ($cert) {
+    $sigSetup = Set-AuthenticodeSignature -FilePath $SetupExe -Certificate $cert -HashAlgorithm SHA256 -TimestampServer $TimestampUrl
+    if ($sigSetup.Status -ne 'Valid') { throw "Setup.exe signing failed: $($sigSetup.StatusMessage)" }
+  }
+  $setupHash = (Get-FileHash $SetupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+  [System.IO.File]::WriteAllText("$SetupExe.sha256", "$setupHash  $SetupName`n")
+  $setupMb = [math]::Round((Get-Item $SetupExe).Length / 1MB, 1)
+  Write-Host "Built installer: $SetupExe ($setupMb MB)"
+}
+
+# 7. Defender scan of the folder and Setup.exe (no remediation: report only)
 $defender = 'skipped'
 if (-not $SkipScan) {
   $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
   if (Test-Path $mp) {
-    # Windows PowerShell 5.1 turns redirected native stderr into errors under 'Stop'.
-    $ErrorActionPreference = 'Continue'
-    $scanLog = & $mp -Scan -ScanType 3 -File $Pkg -DisableRemediation 2>&1 | Out-String
-    $ErrorActionPreference = 'Stop'
-    switch ($LASTEXITCODE) {
-      0 { $defender = 'no threats found' }
-      2 { $defender = 'THREATS FOUND'; Write-Host $scanLog }
-      default { $defender = "scan error (exit $LASTEXITCODE)"; Write-Host $scanLog }
+    $targets = @($Pkg)
+    if (Test-Path $SetupExe) { $targets += $SetupExe }
+    $defender = 'no threats found'
+    foreach ($scanTarget in $targets) {
+      # Windows PowerShell 5.1 turns redirected native stderr into errors under 'Stop'.
+      $ErrorActionPreference = 'Continue'
+      $scanLog = & $mp -Scan -ScanType 3 -File $scanTarget -DisableRemediation 2>&1 | Out-String
+      $ErrorActionPreference = 'Stop'
+      switch ($LASTEXITCODE) {
+        0 { }
+        2 { $defender = 'THREATS FOUND'; Write-Host $scanLog }
+        default { $defender = "scan error (exit $LASTEXITCODE)"; Write-Host $scanLog }
+      }
+      if ($defender -eq 'THREATS FOUND') { break }
     }
   }
   else { $defender = 'MpCmdRun.exe not found' }
@@ -114,7 +164,7 @@ if (-not $SkipScan) {
   if ($defender -eq 'THREATS FOUND') { throw 'Defender reported threats in the package' }
 }
 
-# 7. Zip (top-level DataGuardExcel\ folder; UTF-8 entry names) + checksum
+# 8. Zip (top-level DataGuardExcel\ folder; UTF-8 entry names) + checksum
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Zip = Join-Path $OutDir "$Name.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
@@ -122,26 +172,30 @@ if (Test-Path $Zip) { Remove-Item $Zip -Force }
 $hash = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLowerInvariant()
 [System.IO.File]::WriteAllText("$Zip.sha256", "$hash  $Name.zip`n")
 
-# 8. Measurements
+# 9. Measurements
 $files = Get-ChildItem $Pkg -Recurse -File
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum
 $commit = 'unknown'
 try { $commit = (& git -C $Root rev-parse --short HEAD).Trim() } catch { $commit = 'unknown (git not available)' }
 $info = [ordered]@{
-  version      = $Version
-  platform     = 'win-x64'
-  commit       = $commit
-  python       = (& $Py -c 'import platform; print(platform.python_version())').Trim()
-  pyinstaller  = (& $Py -m PyInstaller --version).Trim()
-  folderBytes  = $bytes
-  folderMb     = [math]::Round($bytes / 1MB, 1)
-  files        = $files.Count
-  archive      = "$Name.zip"
-  archiveMb    = [math]::Round((Get-Item $Zip).Length / 1MB, 1)
-  sha256       = $hash
-  signed       = $signed
-  defender     = $defender
-  buildSeconds = [int]((Get-Date) - $started).TotalSeconds
+  version         = $Version
+  platform        = 'win-x64'
+  commit          = $commit
+  python          = (& $Py -c 'import platform; print(platform.python_version())').Trim()
+  pyinstaller     = (& $Py -m PyInstaller --version).Trim()
+  uiMode          = 'desktop-window (console=False)'
+  folderBytes     = $bytes
+  folderMb        = [math]::Round($bytes / 1MB, 1)
+  files           = $files.Count
+  installer       = $(if ($setupHash) { $SetupName } else { $null })
+  installerMb     = $setupMb
+  installerSha256 = $setupHash
+  archive         = "$Name.zip"
+  archiveMb       = [math]::Round((Get-Item $Zip).Length / 1MB, 1)
+  sha256          = $hash
+  signed          = $signed
+  defender        = $defender
+  buildSeconds    = [int]((Get-Date) - $started).TotalSeconds
 }
 $json = $info | ConvertTo-Json
 [System.IO.File]::WriteAllText((Join-Path $OutDir 'build-info.json'), $json, (New-Object System.Text.UTF8Encoding($false)))

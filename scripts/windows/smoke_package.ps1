@@ -74,4 +74,26 @@ if (Test-Path $Report) {
   [System.IO.File]::WriteAllText($Report, ($r | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 }
 if ($code -ne 0) { throw "package smoke failed (exit $code)" }
+
+# 4. Verify the NSIS Setup.exe silent install + silent uninstall if built alongside the zip
+$SetupCandidate = Get-ChildItem (Split-Path $Package) -Filter 'DataGuardExcel-Setup-*-win-x64.exe' -ErrorAction SilentlyContinue |
+  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($SetupCandidate) {
+  $InstTarget = Join-Path $Work 'مجلد تثبيت صامت DataGuard'
+  if (Test-Path $InstTarget) { Remove-Item $InstTarget -Recurse -Force }
+  Write-Host "Testing silent Setup.exe install -> $InstTarget"
+  $proc = Start-Process -FilePath $SetupCandidate.FullName -ArgumentList @('/S', "/D=$InstTarget") -Wait -PassThru
+  if ($proc.ExitCode -ne 0) { throw "Setup.exe silent install failed (exit $($proc.ExitCode))" }
+  $InstalledExe = Join-Path $InstTarget 'DataGuardExcel.exe'
+  $Uninstaller = Join-Path $InstTarget 'Uninstall.exe'
+  if (-not (Test-Path $InstalledExe)) { throw "Setup.exe did not create $InstalledExe" }
+  if (-not (Test-Path $Uninstaller)) { throw "Setup.exe did not create $Uninstaller" }
+  $DesktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DataGuard Excel.lnk'
+  if (-not (Test-Path $DesktopLink)) { throw "Setup.exe did not create Desktop shortcut $DesktopLink" }
+  $unProc = Start-Process -FilePath $Uninstaller -ArgumentList @('/S', "_?=$InstTarget") -Wait -PassThru
+  if ($unProc.ExitCode -ne 0) { throw "Uninstall.exe failed (exit $($unProc.ExitCode))" }
+  Remove-Item $InstTarget -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Host 'SETUP.EXE INSTALL + DESKTOP SHORTCUT + UNINSTALL PASSED'
+}
+
 Write-Host 'PACKAGE SMOKE PASSED'

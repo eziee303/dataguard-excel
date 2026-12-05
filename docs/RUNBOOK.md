@@ -8,19 +8,20 @@
 
 ---
 
-## 1. تشغيل الحزمة الجاهزة على Windows (وضع الإنتاج بدون إنترنت)
+## 1. تثبيت وتشغيل البرنامج على Windows (وضع سطح المكتب بدون إنترنت)
 
 ### المتطلبات
-- نظام **Windows 10 / Windows 11 (64-bit)**.
-- متصفح حديث مثبت على الجهاز (Microsoft Edge أو Chrome أو Firefox).
+- نظام **Windows 10 / Windows 11 (64-bit)** (يستخدم Microsoft Edge المدمج في النظام لعرض نافذة البرنامج المستقلة).
 - **لا يلزم** اتصال بالإنترنت، ولا تثبيت Python أو Node.js، ولا صلاحيات مدير النظام (Administrator).
 
-### خطوات التشغيل
-1. فك ضغط الملف `DataGuardExcel-0.1.0-win-x64.zip` إلى أي مجلد محلي (مثلاً `C:\Apps\DataGuardExcel` أو مجلد يحتوي اسماً عربياً ومسافات).
-2. شغّل **`DataGuardExcel\DataGuardExcel.exe`**.
-3. عند أول تشغيل لنسخة غير موقّعة بشهادة Authenticode قد يعرض Windows SmartScreen نافذة تنبيه:
+### التثبيت والتشغيل الفوري
+1. شغّل المجلد التثبيتي **`DataGuardExcel-Setup-0.1.0-win-x64.exe`** (أو فك ضغط الأرشيف المحمول `DataGuardExcel-0.1.0-win-x64.zip`).
+2. عند أول تشغيل لنسخة غير موقّعة بشهادة Authenticode قد يعرض Windows SmartScreen نافذة تنبيه:
    - اضغط **«مزيد من المعلومات» (More info)** ثم **«تشغيل على أي حال» (Run anyway)**.
-4. يبدأ الخادم المحلي على العنوان المحصور `127.0.0.1` بمنفذ حر تلقائي، ويفتح المتصفح الافتراضي عبر رابط دخول لمرة واحدة (`/auth/bootstrap?otp=...`).
+3. ينشئ المثبّت اختصار **«DataGuard Excel»** على **سطح المكتب** وفي قائمة ابدأ، ويشغّل البرنامج فوراً عند إنهاء التثبيت.
+4. عند النقر المزدوج على أيقونة **«DataGuard Excel»**:
+   - يقلع `DataGuardExcel.exe` في الخلفية بدون أي نافذة سوداء (`console=False`) على العنوان المحصور `127.0.0.1`، ويفتح **نافذة تطبيق سطح مكتب مستقلة** (`--app` بمعزل بيانات خاص `ui-window`) خلال نحو ثانية واحدة.
+   - عند إغلاق نافذة البرنامج بزر **(X)**، يُغلق الخادم المحلي تلقائياً ويُنظّف ملف الجلسة.
 
 ### مواقع البيانات والترقية الآمنة
 | المجلد | المسار على Windows | الملاحظات |
@@ -73,19 +74,25 @@ npm ci
 
 ## 3. بناء الحزمة المستقلة وفحصها (Packaging & Smoke)
 
-### على Windows (الإصدار المعتمد للتسليم)
+### على Windows (الإصدار المعتمد للتسليم — نقرة واحدة أو PowerShell)
+```bat
+REM الطريقة الأسهل على جهاز Windows: انقر مرتين على الملف في جذر المشروع:
+build-windows-installer.bat
+```
+أو عبر PowerShell:
 ```powershell
-# 1. بناء مجلد DataGuardExcel\ والأرشيف الموضب + بصمة SHA-256 + فحص Windows Defender
+# 1. بناء مجلد DataGuardExcel\ + المُثبّت DataGuardExcel-Setup-0.1.0-win-x64.exe + الأرشيف + فحص Defender
 powershell -ExecutionPolicy Bypass -File scripts\windows\build_package.ps1
 
-# (اختياري) البناء مع توقيع رقمي Authenticode من مخزن شهادات المستخدم:
+# (اختياري) البناء مع توقيع رقمي Authenticode لكل من DataGuardExcel.exe و Setup.exe:
 powershell -ExecutionPolicy Bypass -File scripts\windows\build_package.ps1 -CertThumbprint <SHA1>
 
-# 2. اختبار الدخان المعزول شبكياً ومسار عربي بمسافات (يتطلب صلاحية مسؤول لقاعدة جدار الحماية المؤقتة)
+# 2. اختبار الدخان المعزول شبكياً + اختبار التثبيت الصامت وإنشاء أيقونة سطح المكتب وإلغاء التثبيت
 powershell -ExecutionPolicy Bypass -File scripts\windows\smoke_package.ps1
 ```
 ينتج في مجلد `release\`:
-- `DataGuardExcel\` (يضم `DataGuardExcel.exe` + `_internal\` + `README.txt` + `USER_GUIDE_AR.md` + `KNOWN_LIMITATIONS.md` + `THIRD_PARTY_LICENSES.md`)
+- **`DataGuardExcel-Setup-0.1.0-win-x64.exe`** وملف البصمة `.sha256` (المُثبّت الرسمي لسطح المكتب على Windows)
+- `DataGuardExcel\` (يضم `DataGuardExcel.exe` بوضع نافذة سطح المكتب بدون شاشة سوداء + `_internal\` + الأدلة)
 - `DataGuardExcel-0.1.0-win-x64.zip` وملف البصمة `.sha256`
 - `build-info.json`
 
