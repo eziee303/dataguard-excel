@@ -2,8 +2,8 @@
 
 | البند | القيمة |
 |---|---|
-| الحالة | المراحل 0–4 منفذة محلياً (التقارير في `docs/reports/PHASE0..4_REPORT.md`). **معلّق خارج هذه البيئة:** تشغيل CI على GitHub، والتحقق على Windows، و EV-01/02 في Excel 365 الحقيقي. التالي: Phase 5 |
-| النطاق | **V1 المبسّط** وفق `SCOPE_V1.md` (2026-12-01): Web فقط دون إنترنت، لا Desktop، لا نسخ احتياطي/Checkpoints، لا تقارير/لوحة مؤشرات، لا عمليات هيكلية |
+| الحالة | **المراحل 0–10 مكتملة برمجياً وآلياً** (التقارير في `docs/reports/PHASE0..10_REPORT.md` و`PHASE8_1_REPORT.md`). **معلّق خارج هذه البيئة:** تشغيل GitHub Actions على مستضيف Windows، والتحقق البصري اليدوي `EV-01..05` ومجموعة الـ 15 مصنفاً الحقيقية في Microsoft Excel 365 على Windows |
+| النطاق | **V1 المبسّط** وفق `SCOPE_V1.md` مع إضافات المرحلة 8.1 وتوسيعات المطابقة والتنظيف: Web محلي دون إنترنت (`DataGuardExcel.exe`) |
 | قاعدة الانتقال | لا انتقال لمرحلة تالية مع اختبارات حرجة فاشلة في المرحلة الحالية (Prompt §12) |
 | تعريف الإنجاز | Prompt §15 — منطق + واجهة متصلة + API متحقق + أخطاء + اختبارات + توثيق + تحقق يدوي |
 
@@ -15,16 +15,16 @@
 
 ```mermaid
 flowchart LR
-    P0["P0 Foundation ✔ (docs)"] --> P1["P1 Repo & Env ✔"]
-    P1 --> P2["P2 Local Runtime, Security & DB"]
-    P2 --> P3["P3 Import, Inspector & Safe Save"]
-    P3 --> P4["P4 Grid Viewer/Editor + Undo"]
-    P4 --> P5["P5 Cleaning & Validation"]
-    P5 --> P6["P6 Matching"]
-    P6 --> P7["P7 Duplicates, Comparison & Reconciliation"]
-    P7 --> P8["P8 Export & Preservation Verification"]
-    P8 --> P9["P9 Windows Packaging (ready folder)"]
-    P9 --> P10["P10 QA & Release"]
+    P0["P0 Foundation ✔"] --> P1["P1 Repo & Env ✔"]
+    P1 --> P2["P2 Local Runtime, Security & DB ✔"]
+    P2 --> P3["P3 Import, Inspector & Safe Save ✔"]
+    P3 --> P4["P4 Grid Viewer/Editor + Undo ✔"]
+    P4 --> P5["P5 Cleaning & Validation ✔"]
+    P5 --> P6["P6 Matching ✔"]
+    P6 --> P7["P7 Duplicates, Comparison & Reconciliation ✔"]
+    P7 --> P8["P8 + P8.1 Export, Structural Ops & Preservation ✔"]
+    P8 --> P9["P9 Windows Packaging ✔"]
+    P9 --> P10["P10 Full QA & Release ✔"]
     P3 -. "تحقق Excel مبكر EV-01/02" .-> P8
 ```
 

@@ -19,10 +19,13 @@ DataGuard Excel — نسخة جاهزة للتشغيل دون إنترنت
   (الافتراضي: المستندات\DataGuardExcel Exports).
 - البرنامج غير موقّع رقمياً: قد يعرض Windows SmartScreen تحذيراً عند أول تشغيل —
   اختر «مزيد من المعلومات» ثم «تشغيل على أي حال».
+- دليل المستخدم العربي المختصر: USER_GUIDE_AR.md
+- القيود المعروفة وحدود الإصدار الأول: KNOWN_LIMITATIONS.md
 - تراخيص المكتبات المضمنة: THIRD_PARTY_LICENSES.md
 
 DataGuard Excel — ready-to-run, offline
 ---------------------------------------
 Run DataGuardExcel.exe; the browser opens on the app. Close the console window to stop it.
 Your data lives in %LOCALAPPDATA%\DataGuardExcel\data (not in this folder).
-Loopback only (127.0.0.1), no internet needed. Bundled licenses: THIRD_PARTY_LICENSES.md
+Loopback only (127.0.0.1), no internet needed.
+Docs in this folder: USER_GUIDE_AR.md, KNOWN_LIMITATIONS.md, THIRD_PARTY_LICENSES.md

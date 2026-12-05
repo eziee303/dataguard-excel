@@ -34,6 +34,8 @@ mkdir -p "$OUT"
   --distpath "$OUT/build/dist" --workpath "$OUT/build/work" packaging/DataGuardExcel.spec)
 mv "$OUT/build/dist/DataGuardExcel" "$OUT/DataGuardExcel"
 cp "$REPO/packaging/README.txt" "$OUT/DataGuardExcel/README.txt"
+cp "$REPO/docs/USER_GUIDE_AR.md" "$OUT/DataGuardExcel/USER_GUIDE_AR.md"
+cp "$REPO/docs/KNOWN_LIMITATIONS.md" "$OUT/DataGuardExcel/KNOWN_LIMITATIONS.md"
 cat "$REPO/packaging/NOTICES_HEADER.md" "$REPO/docs/reports/licenses_runtime.md" \
   >"$OUT/DataGuardExcel/THIRD_PARTY_LICENSES.md"
 tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" DataGuardExcel

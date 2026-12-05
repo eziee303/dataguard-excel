@@ -1,0 +1,228 @@
+{
+  "platform": "linux",
+  "package": {
+    "bytes": 152451316,
+    "mb": 145.4,
+    "files": 225
+  },
+  "startup": {
+    "coldToLinkS": 1.41,
+    "healthAfterLinkS": 0.01,
+    "warmToLinkS": 1.35
+  },
+  "systemInfo": {
+    "appVersion": "0.1.0",
+    "platform": "Linux 6.1.189+ (x86_64)",
+    "dataDir": "/home/user/.cache/smoke-work/بيانات محلية/DataGuardExcel/data"
+  },
+  "checks": [
+    {
+      "check": "package placed under a path with Arabic + spaces",
+      "ok": true,
+      "detail": "/home/user/.cache/smoke-work/مجلد اختبار DataGuard/DataGuardExcel/DataGuardExcel"
+    },
+    {
+      "check": "program folder set read-only for the run",
+      "ok": true,
+      "detail": "POSIX"
+    },
+    {
+      "check": "first launch prints the sign-in link",
+      "ok": true,
+      "detail": "1.4s"
+    },
+    {
+      "check": "healthy",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "bound to 127.0.0.1",
+      "ok": true,
+      "detail": "http://127.0.0.1:40091/auth/bootstrap"
+    },
+    {
+      "check": "first launch: one-time link signs in and serves the app",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "check": "first launch: CSRF cookie issued",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "create workspace",
+      "ok": true,
+      "detail": 201
+    },
+    {
+      "check": "import (Arabic file name)",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "check": "Arabic file name kept",
+      "ok": true,
+      "detail": "نموذج تسجيل وحصر البيانات (اختبار).xlsx"
+    },
+    {
+      "check": "edit a cell",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "check": "save a verified version",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "check": "export completes with verification",
+      "ok": true,
+      "detail": "completed"
+    },
+    {
+      "check": "exported file contains the edit",
+      "ok": true,
+      "detail": "200 6632 bytes"
+    },
+    {
+      "check": "import matching pair workbook",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "check": "save matching profile with length rule (w0009)",
+      "ok": true,
+      "detail": 201
+    },
+    {
+      "check": "matching run completes",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "check": "matching report summary KPIs",
+      "ok": true,
+      "detail": "200 sim=56.8%"
+    },
+    {
+      "check": "matching report records list",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "check": "matching report Excel export",
+      "ok": true,
+      "detail": "200 3268 bytes"
+    },
+    {
+      "check": "import dirty workbook for cleaning",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "check": "cleaning run completes",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "check": "cleaning apply in new_column mode",
+      "ok": true,
+      "detail": "200 cols=2"
+    },
+    {
+      "check": "data folder = LOCALAPPDATA\\DataGuardExcel\\data",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "nothing written into the program folder",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "check": "server reports the LOCALAPPDATA data folder",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "only loopback sockets",
+      "ok": true,
+      "detail": [
+        "LISTEN 127.0.0.1:40091"
+      ]
+    },
+    {
+      "check": "second launch exits (0) instead of starting a server",
+      "ok": true,
+      "detail": "code=0 1.4s"
+    },
+    {
+      "check": "second launch points at the running instance",
+      "ok": true,
+      "detail": "http://127.0.0.1:40091/auth/bootstrap"
+    },
+    {
+      "check": "second launch output says already running",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "second launch link: one-time link signs in and serves the app",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "check": "second launch link: CSRF cookie issued",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "first instance still serving",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "closing stops the server",
+      "ok": true,
+      "detail": "code=0 0.5s"
+    },
+    {
+      "check": "port closed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "instance.json removed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "restart prints the sign-in link",
+      "ok": true,
+      "detail": "1.4s"
+    },
+    {
+      "check": "restart: one-time link signs in and serves the app",
+      "ok": true,
+      "detail": 200
+    },
+    {
+      "check": "restart: CSRF cookie issued",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "workspace kept after restart",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "in-app stop ends the server",
+      "ok": true,
+      "detail": "202 code=0"
+    }
+  ],
+  "failed": []
+}

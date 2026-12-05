@@ -1,10 +1,12 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '@/api/client';
 import i18n from '@/i18n';
 import { renderWithQuery } from '@/test/render';
 
+import { ShutdownServer } from './ShutdownServer';
 import { SystemStatusPage } from './SystemStatusPage';
 
 const health = { status: 'ready', version: '0.1.0' };
@@ -71,5 +73,21 @@ describe('SystemStatusPage', () => {
     );
     renderWithQuery(<SystemStatusPage />);
     expect(await screen.findByText('غير متوفر')).toBeInTheDocument();
+  });
+
+  it('requires two-step confirmation before calling shutdownServer', async () => {
+    const fetchMock = mockFetch(() => json({ status: 'stopping' }));
+    renderWithQuery(<ShutdownServer />);
+    await userEvent.click(screen.getByRole('button', { name: 'إيقاف الخادم' }));
+    expect(screen.getByText(/سيتوقف التطبيق/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(screen.queryByText(/سيتوقف التطبيق/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'إيقاف الخادم' }));
+    await userEvent.click(screen.getByRole('button', { name: 'نعم، أوقف الخادم' }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+    expect(await screen.findByText(/تم إيقاف الخادم/)).toBeInTheDocument();
   });
 });

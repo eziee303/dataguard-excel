@@ -763,9 +763,7 @@ class MatchingService:
     def _ready_run(self, workspace_id: str, run_id: str) -> MatchingRun:
         run = self._matching.get_run(workspace_id, run_id)
         if run.status not in (RunStatus.COMPLETED, RunStatus.SUPERSEDED):
-            raise RunNotReadyError(
-                "run is not completed", {"runId": run_id, "status": run.status.value}
-            )
+            raise RunNotReadyError("run is not completed", {"runId": run_id, "status": run.status.value})
         return run
 
     def _report_fields(self, workspace_id: str, run: MatchingRun) -> tuple[MatchField, ...]:
@@ -994,7 +992,7 @@ class MatchingService:
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
                 '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>'
-                f'<sheetData>{"".join(row_parts)}</sheetData>'
+                f"<sheetData>{''.join(row_parts)}</sheetData>"
                 "</worksheet>"
             )
             return body.encode("utf-8")
@@ -1015,12 +1013,9 @@ class MatchingService:
                 f'<Override PartName="/xl/worksheets/sheet{idx}.xml" '
                 'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
             )
-            wb_sheets.append(
-                f'<sheet name="{clean_xml(title[:31])}" sheetId="{idx}" r:id="rId{idx}"/>'
-            )
+            wb_sheets.append(f'<sheet name="{clean_xml(title[:31])}" sheetId="{idx}" r:id="rId{idx}"/>')
             wb_rels.append(
-                f'<Relationship Id="rId{idx}" '
-                f'Type="{ns_rel}/worksheet" Target="worksheets/sheet{idx}.xml"/>'
+                f'<Relationship Id="rId{idx}" Type="{ns_rel}/worksheet" Target="worksheets/sheet{idx}.xml"/>'
             )
 
         rel_ct = "application/vnd.openxmlformats-package.relationships+xml"
@@ -1032,7 +1027,7 @@ class MatchingService:
                 f'<Types xmlns="{ns_ct}">'
                 f'<Default Extension="rels" ContentType="{rel_ct}"/>'
                 '<Default Extension="xml" ContentType="application/xml"/>'
-                f'{"".join(overrides)}</Types>',
+                f"{''.join(overrides)}</Types>",
             )
             zf.writestr(
                 "_rels/.rels",
@@ -1045,7 +1040,7 @@ class MatchingService:
                 "xl/workbook.xml",
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 f'<workbook xmlns="{ns_main}" xmlns:r="{ns_rel}">'
-                f'<sheets>{"".join(wb_sheets)}</sheets></workbook>',
+                f"<sheets>{''.join(wb_sheets)}</sheets></workbook>",
             )
             zf.writestr(
                 "xl/_rels/workbook.xml.rels",
@@ -1102,11 +1097,7 @@ class MatchingService:
             for lu, ru, lr, rr, score, cls, _ in candidates
         ]
         a_only_hdr = ["صف A", *labels_l]
-        a_only_rows = [
-            [row, *vals]
-            for uid, (row, vals) in left_recs.items()
-            if uid not in matched_left_set
-        ]
+        a_only_rows = [[row, *vals] for uid, (row, vals) in left_recs.items() if uid not in matched_left_set]
         b_only_hdr = ["صف B", *labels_r]
         b_only_rows = (
             []

@@ -69,10 +69,14 @@ Invoke-Native $Py @('-m', 'PyInstaller', '--noconfirm', '--clean', '--log-level'
   (Join-Path $Root 'packaging\DataGuardExcel.spec'))
 Move-Item (Join-Path $Work 'dist\DataGuardExcel') $Pkg
 
-# 4. Notices + user readme (UTF-8 with BOM so Notepad shows the Arabic text)
+# 4. Notices + user guides + readme (UTF-8 with BOM so Notepad shows the Arabic text)
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 $readme = Get-Content (Join-Path $Root 'packaging\README.txt') -Raw -Encoding UTF8
 [System.IO.File]::WriteAllText((Join-Path $Pkg 'README.txt'), ($readme -replace "`r?`n", "`r`n"), $utf8Bom)
+foreach ($doc in @('USER_GUIDE_AR.md', 'KNOWN_LIMITATIONS.md')) {
+  $content = Get-Content (Join-Path $Root "docs\$doc") -Raw -Encoding UTF8
+  [System.IO.File]::WriteAllText((Join-Path $Pkg $doc), ($content -replace "`r?`n", "`r`n"), $utf8Bom)
+}
 $notices = (Get-Content (Join-Path $Root 'packaging\NOTICES_HEADER.md') -Raw -Encoding UTF8) +
   (Get-Content (Join-Path $Root 'docs\reports\licenses_runtime.md') -Raw -Encoding UTF8)
 [System.IO.File]::WriteAllText((Join-Path $Pkg 'THIRD_PARTY_LICENSES.md'), $notices, $utf8Bom)

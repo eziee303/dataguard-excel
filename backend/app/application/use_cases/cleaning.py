@@ -507,6 +507,4 @@ class CleaningService:
                 workspace_id, wid, new_col, hdr_label, inferred_type="text", non_empty=non_empty
             )
             added.append(AddedColumn(wid, wc.col_index, wc.letter, wc.header or hdr_label))
-        return ApplyResult(
-            operation=op, applied=len(chosen), remaining=remaining, added_columns=tuple(added)
-        )
+        return ApplyResult(operation=op, applied=len(chosen), remaining=remaining, added_columns=tuple(added))

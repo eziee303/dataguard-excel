@@ -1,33 +1,42 @@
 # DataGuard Excel
 
-Offline-first platform for Excel data quality, matching, duplicate detection and reconciliation.
-Arabic-first (RTL) UI with English. Original workbooks are never modified; all edits go to audited working copies.
+Offline-first platform for Excel data quality, Arabic cleaning & normalization, cross-sheet matching,
+duplicate detection, cell-by-cell reconciliation, and surgical format-preserving export.
+Arabic-first (RTL) UI with full English (LTR) support. Original workbooks are never modified; all edits
+go to audited working copies with full Undo/Redo and tamper-evident audit logging.
 
-**V1 scope** (`docs/SCOPE_V1.md`): a local **web app that runs without internet** — no desktop app.
-It is shipped as a ready folder with `DataGuardExcel.exe`, which starts the local server and opens the browser.
-In scope: files and workspaces, inspection, grid view and cell editing, cleaning, validation, matching,
-duplicate detection, reconciliation, corrected-file export, and the audit log.
-Out of scope: backups/checkpoints, reports/dashboard, and row move/delete/insert. Undo/Redo, the untouched original
-and atomic saving are kept.
+**V1 scope** (`docs/SCOPE_V1.md`): a local **web app that runs 100% without internet** — no desktop wrapper.
+Shipped as a ready-to-run folder with `DataGuardExcel.exe`, which starts the loopback server (`127.0.0.1`)
+and opens the browser via a one-time sign-in link.
 
-> **Status: Phase 1 (repository & environment foundation).** No business features exist yet.
-> The only screen shows the real result of `GET /api/v1/system/health` and `/system/info`.
-> See `docs/IMPLEMENTATION_ROADMAP.md` and `docs/reports/PHASE1_REPORT.md`.
+> **Status: V1 Release Candidate (`0.1.0` — Phases 0–10 complete).**
+> All CI gates, architecture boundaries, 595 backend tests (`89.78%` coverage), 69 frontend Vitest tests
+> (`79.43%` coverage), offline bundle smoke checks, and Playwright + `axe-core` E2E checks pass.
+> Remaining manual release-host verification: Windows + Microsoft Excel 365 visual check (`EV-01..05`
+> and 15 real Excel workbooks; see `docs/reports/EXCEL_PRESERVATION_VERIFICATION.md §6`).
+>
+> **Release docs:**
+> - Arabic User Guide: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md)
+> - Operations & Runbook: [`docs/RUNBOOK.md`](docs/RUNBOOK.md)
+> - Known Limitations: [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md)
+> - Third-Party Notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+> - Full QA & Release Report: [`docs/reports/PHASE10_REPORT.md`](docs/reports/PHASE10_REPORT.md)
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `backend/` | FastAPI (Python 3.13), layered: `api → application → domain`, `infrastructure` behind interfaces |
-| `apps/web/` | React 19 + Vite 8 + TypeScript 6 + Tailwind 4 + shadcn/ui (RTL) + i18next (ar default, en) |
+| `apps/web/` | React 19 + Vite 8 + TypeScript 6 + Tailwind 4 + shadcn/ui (RTL) + i18next (`ar` default, `en`) |
 | `shared/contracts/openapi.json` | API contract exported from the backend; the TS client is generated from it |
-| `scripts/` | dev runners, OpenAPI export, offline dist check, license gate (`windows/` for PowerShell) |
-| `docs/` | SRS, architecture, database, API contracts, Excel preservation, testing, roadmap, ADRs |
-| `data/` | runtime data (git-ignored except `.gitkeep`) |
+| `packaging/` | PyInstaller `onedir` spec, launcher entry, brand icons, `README.txt`, license notice header |
+| `scripts/` | dev runners, OpenAPI export, offline dist check, license gate, perf, E2E (`windows/` for PowerShell) |
+| `docs/` | SRS, architecture, database, API contracts, Excel preservation, testing, user guide, runbook, reports |
+| `data/` | runtime data in dev mode (git-ignored except `.gitkeep`) |
 
 ## Requirements
 
-Python 3.13 · Node 24 LTS (`.nvmrc`) · uv 0.13.x. Reference machine: Windows with Excel 365.
+Python 3.13 · Node 24 LTS (`.nvmrc`) · uv 0.13.x. Reference target machine: Windows 10/11 (x64) with Excel 365.
 
 ## Setup
 
@@ -46,9 +55,9 @@ Windows: `scripts\windows\setup.ps1`, then `scripts\windows\dev.ps1`.
 
 | Mode | Command | URL |
 |---|---|---|
-| Development | `scripts/dev.sh` (backend + Vite with `/api` proxy) | http://127.0.0.1:5173 |
-| Local web (built UI served by the backend) | `npm run build && backend/.venv/bin/python -m app` (same launcher as `DataGuardExcel.exe`: free port, opens the browser with a one-time sign-in link; `--no-browser` prints it, `--port N` fixes the port) | printed link |
-| Packaged folder (Phase 9) | `DataGuardExcel\DataGuardExcel.exe` from the release zip | opens the default browser automatically |
+| Development | `scripts/dev.sh` (backend + Vite with `/api` proxy) | `http://127.0.0.1:5173` |
+| Local web (built UI served by the backend) | `npm run build && backend/.venv/bin/python -m app` (`--no-browser` prints the one-time link; `--port N` fixes the port) | printed link |
+| Packaged folder (Windows release) | `DataGuardExcel\DataGuardExcel.exe` from `DataGuardExcel-0.1.0-win-x64.zip` | opens the default browser automatically |
 
 The backend only ever binds `127.0.0.1`. Interactive API docs (Swagger/ReDoc) are disabled because
 they load assets from a CDN; the contract is at `/api/v1/openapi.json`.
@@ -56,31 +65,36 @@ they load assets from a CDN; the contract is at `/api/v1/openapi.json`.
 ## Quality gates (same as CI, `.github/workflows/ci.yml`)
 
 ```bash
-cd backend && .venv/bin/ruff check app tests ../scripts && .venv/bin/mypy && .venv/bin/lint-imports \
-  && .venv/bin/python -m pytest && cd ..
+cd backend && .venv/bin/ruff check app tests ../scripts \
+  && .venv/bin/ruff format --check app tests ../scripts \
+  && .venv/bin/mypy --config-file pyproject.toml \
+  && .venv/bin/lint-imports --no-cache \
+  && .venv/bin/python -m pytest --cov=app && cd ..
 backend/.venv/bin/python scripts/export_openapi.py --check
+npm run contracts:gen && git diff --exit-code apps/web/src/api/generated
+npm run format:check -w apps/web
 npm run lint && npm run typecheck && npm run test && npm run build
-python3 scripts/check_offline_dist.py apps/web/dist
-python3 scripts/check_licenses.py
+backend/.venv/bin/python scripts/check_offline_dist.py apps/web/dist
+backend/.venv/bin/python scripts/check_licenses.py
 ```
 
-## Package (Phase 9, `.github/workflows/package.yml`)
+## Package (`.github/workflows/package.yml`)
 
 ```powershell
 # Windows (PowerShell 5.1 or 7): release\DataGuardExcel\ + release\DataGuardExcel-<ver>-win-x64.zip
 scripts\windows\setup.ps1                 # once: backend\.venv + npm ci
-scripts\windows\build_package.ps1         # npm build, PyInstaller onedir, Defender scan, zip, build-info.json
+scripts\windows\build_package.ps1         # npm build, PyInstaller onedir, docs/notices, Defender scan, zip
 scripts\windows\smoke_package.ps1         # elevated: offline (firewall), Arabic path, single instance, stop
 ```
 
 ```bash
-# Linux (validates the same spec; not a deliverable)
+# Linux (validates the same spec in CI; Windows zip is the user deliverable)
 scripts/build_package.sh /tmp/release
 unshare -rn sh -c 'ip link set lo up; backend/.venv/bin/python scripts/package_smoke.py \
   --package /tmp/release/DataGuardExcel --fixtures ~/.cache/e2e-fx --work /tmp/smoke'
-DG_BIN=/tmp/release/DataGuardExcel/DataGuardExcel scripts/e2e/run.sh phase8   # browser E2E on the bundle
+DG_BIN=/tmp/release/DataGuardExcel/DataGuardExcel scripts/e2e/run.sh phase10
 ```
 
-Data lives in `%LOCALAPPDATA%\DataGuardExcel\data` (never in the program folder).
+User data lives in `%LOCALAPPDATA%\DataGuardExcel\data` (never in the program folder).
 
-Changing an API schema: edit the backend → `python scripts/export_openapi.py` → `npm run contracts:gen`.
+Changing an API schema: edit the backend → `backend/.venv/bin/python scripts/export_openapi.py` → `npm run contracts:gen`.

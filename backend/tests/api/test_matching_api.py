@@ -342,9 +342,7 @@ def test_run_report_summary_records_and_exports(client: TestClient, pair: dict[s
     assert len(lines) == report["leftOnly"] + 1
 
 
-def test_length_comparator_filters_exact_character_count(
-    client: TestClient, tmp_path: Path
-) -> None:
+def test_length_comparator_filters_exact_character_count(client: TestClient, tmp_path: Path) -> None:
     ws = create_ws(client)
     f1 = tmp_path / "a.csv"
     f2 = tmp_path / "b.csv"
@@ -403,4 +401,3 @@ def test_length_comparator_filters_exact_character_count(
     run9 = _run(client, ws, prof9["id"])
     rep9 = _ok(client.get(f"{API}/matching/runs/{run9['id']}/report"))
     assert rep9["matchedPairs"] == 0
-

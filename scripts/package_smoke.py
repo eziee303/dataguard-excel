@@ -316,6 +316,120 @@ def import_edit_save_export(check: Check, client: Client, fixture: Path) -> str 
     return ws_id
 
 
+def smoke_matching_and_cleaning(check: Check, client: Client, ws_id: str, fixtures: Path) -> None:
+    # 1. Matching with exact length comparator + KPI report + XLSX report export
+    pair_fx = fixtures / "matching_pair.xlsx"
+    if pair_fx.is_file():
+        s_up, up_body = client.upload(ws_id, pair_fx, "ملف المطابقة.xlsx")
+        up_job = client.wait_job(up_body["jobId"]) if s_up == 202 else {"status": s_up}
+        if check("import matching pair workbook", up_job["status"] == "succeeded", up_job.get("status")):
+            pair_fid = up_body["files"][0]["id"]
+            _s, p_sheets, _h = client.json("GET", f"{API}/workbooks/{pair_fid}/worksheets")
+            left_ws, right_ws = p_sheets[0]["id"], p_sheets[-1]["id"]
+            s_p, prof, _h = client.json(
+                "POST",
+                f"{API}/workspaces/{ws_id}/matching/profiles",
+                {
+                    "name": "فحص الحزمة — المطابقة والطول",
+                    "sourceWorksheetId": left_ws,
+                    "targetWorksheetId": right_ws,
+                    "rules": [
+                        {
+                            "sourceCol": 1,
+                            "targetCol": 2,
+                            "comparator": "identifier",
+                            "role": "primary",
+                            "weight": 2.0,
+                        },
+                        {
+                            "sourceCol": 2,
+                            "targetCol": 1,
+                            "comparator": "length",
+                            "role": "secondary",
+                            "weight": 0.5,
+                            "lengthTarget": 14,
+                        },
+                    ],
+                },
+            )
+            if check("save matching profile with length rule (w0009)", s_p == 201, s_p):
+                s_r, r_body, _h = client.json(
+                    "POST", f"{API}/workspaces/{ws_id}/matching/runs", {"profileId": prof["id"]}
+                )
+                r_job = client.wait_job(r_body["jobId"]) if s_r == 202 else {"status": s_r}
+                run_id = r_body.get("runId")
+                if check("matching run completes", r_job["status"] == "succeeded", r_job.get("status")):
+                    s_rep, rep, _h = client.json("GET", f"{API}/matching/runs/{run_id}/report")
+                    check(
+                        "matching report summary KPIs",
+                        s_rep == 200 and isinstance(rep.get("similarityPct"), int | float),
+                        f"{s_rep} sim={rep.get('similarityPct')}%",
+                    )
+                    s_rec, rec_page, _h = client.json(
+                        "GET", f"{API}/matching/runs/{run_id}/report/records?side=matched"
+                    )
+                    check("matching report records list", s_rec == 200 and "matched" in rec_page, s_rec)
+                    s_x, _xh, x_blob = client.request(
+                        "GET", f"{API}/matching/runs/{run_id}/report/export?side=all&format=xlsx"
+                    )
+                    valid_xlsx = s_x == 200 and zipfile.is_zipfile(io.BytesIO(x_blob))
+                    check("matching report Excel export", valid_xlsx, f"{s_x} {len(x_blob)} bytes")
+
+    # 2. Cleaning apply as a new column
+    dirty_fx = fixtures / "dirty_quality.xlsx"
+    if dirty_fx.is_file():
+        s_up, up_body = client.upload(ws_id, dirty_fx, "ملف التنظيف.xlsx")
+        up_job = client.wait_job(up_body["jobId"]) if s_up == 202 else {"status": s_up}
+        if check("import dirty workbook for cleaning", up_job["status"] == "succeeded", up_job.get("status")):
+            d_fid = up_body["files"][0]["id"]
+            _s, c_profs, _h = client.json("GET", f"{API}/workspaces/{ws_id}/cleaning/profiles")
+            c_pid = c_profs["items"][0]["id"]
+            s_cr, cr_body, _h = client.json(
+                "POST",
+                f"{API}/workspaces/{ws_id}/cleaning/runs",
+                {"profileId": c_pid, "scope": {"fileIds": [d_fid], "worksheetIds": []}},
+            )
+            cr_job = client.wait_job(cr_body["jobId"]) if s_cr == 202 else {"status": s_cr}
+            crun_id = cr_body.get("runId")
+            if check("cleaning run completes", cr_job["status"] == "succeeded", cr_job.get("status")):
+                client.json(
+                    "POST",
+                    f"{API}/cleaning/runs/{crun_id}/decisions",
+                    {"approveAll": {}},
+                )
+                _s, _w, hdrs = client.json("GET", f"{API}/workspaces/{ws_id}")
+                s_ap, ap_res, _h = client.json(
+                    "POST",
+                    f"{API}/cleaning/runs/{crun_id}/apply",
+                    {
+                        "fileId": d_fid,
+                        "acknowledgedRisks": [],
+                        "outputMode": "new_column",
+                        "columnName": "القيمة المنظفة",
+                    },
+                    headers={"If-Match": hdrs["etag"]},
+                )
+                if s_ap == 409 and ap_res.get("code") == "CONFIRMATION_REQUIRED":
+                    risks = sorted({r["code"] for r in ap_res["params"]["risks"]})
+                    _s, _w, hdrs = client.json("GET", f"{API}/workspaces/{ws_id}")
+                    s_ap, ap_res, _h = client.json(
+                        "POST",
+                        f"{API}/cleaning/runs/{crun_id}/apply",
+                        {
+                            "fileId": d_fid,
+                            "acknowledgedRisks": risks,
+                            "outputMode": "new_column",
+                            "columnName": "القيمة المنظفة",
+                        },
+                        headers={"If-Match": hdrs["etag"]},
+                    )
+                check(
+                    "cleaning apply in new_column mode",
+                    s_ap == 200 and len(ap_res.get("addedColumns", [])) >= 1,
+                    f"{s_ap} cols={len(ap_res.get('addedColumns', []))}",
+                )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--package", required=True, type=Path, help="folder, .zip or .tar.gz")
@@ -386,7 +500,9 @@ def main() -> int:
 
         # 3-4. sign in, full flow
         client = sign_in(check, url, port, "first launch")
-        import_edit_save_export(check, client, args.fixtures / "normal_students.xlsx")
+        ws_id = import_edit_save_export(check, client, args.fixtures / "normal_students.xlsx")
+        if ws_id:
+            smoke_matching_and_cleaning(check, client, ws_id, args.fixtures)
         check(
             "data folder = LOCALAPPDATA\\DataGuardExcel\\data",
             (data_dir / "run" / "instance.json").is_file(),

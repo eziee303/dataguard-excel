@@ -8,6 +8,7 @@ import i18n from '@/i18n';
 import { renderWithQuery } from '@/test/render';
 
 import { CleaningPage, visibleText } from './CleaningPage';
+import { MappingPanel } from './MappingPanel';
 import { parseParam, VALIDATION_PARAMS } from './ruleParams';
 import { ValidationPage } from './ValidationPage';
 
@@ -324,5 +325,77 @@ describe('CleaningPage', () => {
       });
     });
     expect(await screen.findByText(/تمت إضافة العمود الجديد/)).toBeInTheDocument();
+  });
+});
+
+describe('MappingPanel', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('ar');
+    useActiveWorkspace.getState().setWorkspace({ id: '01WS', name: 'مساحة' });
+  });
+  afterEach(() => {
+    useActiveWorkspace.getState().setWorkspace(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('maps a worksheet column to a canonical field and creates a new canonical field', async () => {
+    const calls = server((req, url) => {
+      const p = url.pathname;
+      if (p === '/api/v1/workbooks/01F/worksheets')
+        return json([{ id: '01S', name: 'البيانات', index: 0, kind: 'worksheet' }]);
+      if (p.endsWith('/canonical-fields') && req.method === 'POST')
+        return json(
+          { id: '01F_PHONE', key: 'phone_no', labelAr: 'رقم الهاتف', labelEn: null, semanticType: 'phone' },
+          201,
+        );
+      if (p.endsWith('/canonical-fields'))
+        return json({
+          items: [
+            {
+              id: '01F_NAME',
+              key: 'full_name',
+              labelAr: 'الاسم الكامل',
+              labelEn: null,
+              semanticType: 'name',
+            },
+          ],
+        });
+      if (p.endsWith('/column-mappings') && req.method === 'PUT') return json({ items: [] });
+      if (p.endsWith('/column-mappings')) return json({ items: [] });
+      return common(url);
+    });
+
+    renderWithQuery(<MappingPanel workspaceId="01WS" />);
+    const sheetSelect = await screen.findByLabelText('الورقة');
+    await waitFor(() => {
+      expect(within(sheetSelect).getAllByRole('option').length).toBeGreaterThan(1);
+    });
+    await userEvent.selectOptions(sheetSelect, '01S');
+
+    const colSelect = await screen.findByLabelText(/B · الاسم/);
+    await userEvent.selectOptions(colSelect, '01F_NAME');
+    await userEvent.click(screen.getByRole('button', { name: 'حفظ الربط' }));
+    expect(await screen.findByText('تم حفظ الربط.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('إضافة حقل قياسي'));
+    await userEvent.type(screen.getByLabelText('الاسم بالعربية'), 'رقم الهاتف');
+    await userEvent.type(screen.getByLabelText('المفتاح (حروف إنجليزية صغيرة)'), 'phone_no');
+    await userEvent.selectOptions(screen.getByLabelText('نوع البيانات'), 'phone');
+    await userEvent.click(screen.getByRole('button', { name: 'إنشاء الحقل' }));
+
+    await waitFor(async () => {
+      const put = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/column-mappings'));
+      expect(put && (await put.clone().json())).toEqual({
+        worksheetId: '01S',
+        mappings: [{ col: 2, canonicalFieldId: '01F_NAME', method: 'manual' }],
+      });
+      const createPost = calls.find((c) => c.method === 'POST' && c.url.endsWith('/canonical-fields'));
+      expect(createPost && (await createPost.clone().json())).toEqual({
+        key: 'phone_no',
+        labelAr: 'رقم الهاتف',
+        labelEn: null,
+        semanticType: 'phone',
+      });
+    });
   });
 });

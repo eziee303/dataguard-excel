@@ -636,9 +636,9 @@ class SqliteMatchingRepository:
         with self._db(workspace_id).read() as s:
             self._run_row(s, run_id)
             rows = s.execute(
-                select(
-                    MatchCandidateRow.left_record_uid, MatchCandidateRow.right_record_uid
-                ).where(MatchCandidateRow.run_id == run_id)
+                select(MatchCandidateRow.left_record_uid, MatchCandidateRow.right_record_uid).where(
+                    MatchCandidateRow.run_id == run_id
+                )
             ).all()
         left: set[str] = set()
         right: set[str] = set()

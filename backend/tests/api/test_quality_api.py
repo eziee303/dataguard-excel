@@ -449,9 +449,7 @@ def test_apply_cleaning_as_new_column_preserves_original_and_saves(
 
     # Worksheet column metadata includes the appended column
     detail = _ok(client.get(f"{API}/worksheets/{sh}"))
-    assert any(
-        c["index"] == new_col and c["header"] == "الاسم بعد التنظيف" for c in detail["columns"]
-    )
+    assert any(c["index"] == new_col and c["header"] == "الاسم بعد التنظيف" for c in detail["columns"])
 
     # Original column B is untouched, while new_col holds the header + cleaned & copied values
     all_rows = rows(client, sh, 1, 7)
@@ -463,4 +461,3 @@ def test_apply_cleaning_as_new_column_preserves_original_and_saves(
     # Saving the workbook writes the appended column cleanly through OOXML verification
     saved = save(client, dirty["file"]["id"])
     assert saved["status"] == "succeeded", saved
-

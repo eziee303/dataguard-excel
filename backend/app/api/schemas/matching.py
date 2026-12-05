@@ -665,4 +665,3 @@ class ReportRecordsPageDto(ApiModel):
     matched: list[MatchedPairViewDto] = Field(default_factory=list)
     records: list[ReportRecordDto] = Field(default_factory=list)
     next_cursor: str | None = None
-

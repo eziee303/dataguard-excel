@@ -108,6 +108,10 @@
 | npm | @tanstack/react-query | 5.108.4 | MIT | ok |
 | npm | @types/react | 19.3.3 | MIT | ok |
 | npm | @types/react-dom | 19.3.0 | MIT | ok |
+| npm | ag-charts-types | 14.3.0 | MIT | ok |
+| npm | ag-grid-community | 36.3.0 | MIT | ok |
+| npm | ag-grid-react | 36.3.0 | MIT | ok |
+| npm | ag-stack | 36.3.0 | MIT | ok |
 | npm | aria-hidden | 1.2.6 | MIT | ok |
 | npm | class-variance-authority | 0.7.1 | Apache-2.0 | ok |
 | npm | clsx | 2.1.1 | MIT | ok |
@@ -116,11 +120,16 @@
 | npm | get-nonce | 1.0.1 | MIT | ok |
 | npm | html-parse-stringify | 4.0.1 | MIT | ok |
 | npm | i18next | 27.2.10 | MIT | ok |
+| npm | js-tokens | 4.0.0 | MIT | ok |
+| npm | loose-envify | 1.4.0 | MIT | ok |
 | npm | lucide-react | 1.84.0 | ISC | ok |
+| npm | object-assign | 4.1.1 | MIT | ok |
+| npm | prop-types | 15.8.1 | MIT | ok |
 | npm | radix-ui | 1.8.1 | MIT | ok |
 | npm | react | 19.3.1 | MIT | ok |
 | npm | react-dom | 19.3.1 | MIT | ok |
 | npm | react-i18next | 18.0.3 | MIT | ok |
+| npm | react-is | 16.13.1 | MIT | ok |
 | npm | react-remove-scroll | 2.7.2 | MIT | ok |
 | npm | react-remove-scroll-bar | 2.3.8 | MIT | ok |
 | npm | react-style-singleton | 2.2.3 | MIT | ok |
