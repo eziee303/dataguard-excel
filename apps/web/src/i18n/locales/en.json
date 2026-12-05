@@ -8,6 +8,12 @@
     "ar": "العربية",
     "en": "English"
   },
+  "theme": {
+    "dark": "Dark mode",
+    "light": "Light mode",
+    "switchToDark": "Switch to dark mode",
+    "switchToLight": "Switch to light mode"
+  },
   "system": {
     "title": "System status",
     "checking": "Checking connection to the local server…",
@@ -40,6 +46,7 @@
   },
   "nav": {
     "label": "Main navigation",
+    "dashboard": "Dashboard",
     "workspaces": "Workspaces",
     "system": "System status",
     "files": "Files",
@@ -48,7 +55,18 @@
     "matching": "Matching",
     "exports": "Export",
     "audit": "Audit log",
-    "workspace": "Workspace"
+    "workspace": "Workspace",
+    "noWorkspace": "Select workspace",
+    "offlineBadge": "100% local offline processing",
+    "openMenu": "Open sidebar menu",
+    "closeMenu": "Close sidebar menu",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "sections": {
+      "overview": "Overview & Workspaces",
+      "quality": "Workbooks & Data Quality",
+      "governance": "Exports & Governance"
+    }
   },
   "auth": {
     "required": "Local sign-in required",
@@ -1040,6 +1058,10 @@
       "number": "Number",
       "text": "Text",
       "category": "Category"
+    },
+    "report": {
+      "exportExcel": "Export Excel report",
+      "exportCsv": "Export CSV"
     }
   },
   "validation": {
@@ -1613,6 +1635,92 @@
     "shown_few": "{{count}} events shown",
     "shown_many": "{{count}} events shown",
     "shown_other": "{{count}} events shown",
-    "more": "Load more"
+    "more": "Load more",
+    "exportExcel": "Export audit Excel",
+    "exportCsv": "Export CSV"
+  },
+  "dashboard": {
+    "title": "Quality Dashboard & KPIs",
+    "subtitle": "Live executive overview of data quality, remediation progress, and reports in “{{workspace}}”.",
+    "noWorkspaceHint": "Open or create a workspace to inspect quality KPIs, duplicates, and export executive reports.",
+    "goToWorkspaces": "Go to workspaces",
+    "refresh": "Refresh KPIs",
+    "exportExecutive": "Executive report (Excel)",
+    "completion": "Remediation & review completion rate",
+    "kpisLabel": "Core data quality indicators",
+    "summary": {
+      "remainingIssues": "Remaining issues & conflicts",
+      "approvedChanges": "Approved & applied changes",
+      "executedOps": "Executed runs & operations",
+      "completedExports": "Completed workbook exports"
+    },
+    "kpi": {
+      "files": "Imported files",
+      "filesSub": "{{sheets}} active worksheets",
+      "worksheets": "Worksheets",
+      "worksheetsSub": "{{cols}} profiled columns",
+      "records": "Total records",
+      "recordsSub": "Data rows across all workbooks",
+      "scannedCells": "Scanned cells",
+      "scannedCellsSub": "Cells inspected in latest runs",
+      "criticalErrors": "Open critical errors",
+      "criticalErrorsSub": "{{resolved}} issues resolved",
+      "warnings": "Open warnings",
+      "warningsSub": "{{info}} informational notes",
+      "missingValues": "Missing & blank cells",
+      "missingValuesSub": "{{invalid}} invalid or out-of-range values",
+      "incompleteNames": "Incomplete full names",
+      "incompleteNamesSub": "Name fields below required word count",
+      "cleaningPending": "Pending cleaning proposals",
+      "cleaningPendingSub": "{{applied}} proposals applied",
+      "duplicates": "Potential duplicates",
+      "duplicatesSub": "Candidate duplicate records",
+      "matches": "Exact & fuzzy matches",
+      "matchesSub": "{{exact}} exact · {{similar}} similarity",
+      "conflicts": "Unresolved conflicts",
+      "conflictsSub": "{{decided}} match groups decided"
+    },
+    "reports": {
+      "title": "Exportable Reports Center",
+      "description": "Download structured, formula-safe Excel (.xlsx) or UTF-8 CSV reports for review and archival.",
+      "excel": "Export Excel",
+      "csv": "Export CSV",
+      "kinds": {
+        "summary": {
+          "title": "Comprehensive executive summary",
+          "hint": "Multi-sheet workbook combining KPIs, files, validation issues, cleaning, and duplicates."
+        },
+        "validation": {
+          "title": "Validation & missing values report",
+          "hint": "All open/resolved errors, warnings, blank cells, and incomplete names with cell locations."
+        },
+        "cleaning": {
+          "title": "Cleaning proposals report",
+          "hint": "Before/after cell comparisons and approval/application status per rule."
+        },
+        "duplicates": {
+          "title": "Duplicates & matching report",
+          "hint": "Exact/fuzzy match clusters, similarity scores, conflicts, and reviewer decisions."
+        },
+        "audit": {
+          "title": "Tamper-evident audit report",
+          "hint": "Chronological hash-chained log of every operation, edit, and decision."
+        }
+      }
+    },
+    "filesTable": {
+      "title": "Workbooks health in this workspace",
+      "manage": "Manage files",
+      "empty": "No workbooks have been imported into this workspace yet.",
+      "col": {
+        "name": "Workbook",
+        "status": "Status",
+        "sheets": "Sheets",
+        "records": "Records",
+        "issues": "Open issues",
+        "proposals": "Pending cleaning",
+        "actions": "Action"
+      }
+    }
   }
 }

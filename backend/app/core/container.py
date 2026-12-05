@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.application.use_cases.cleaning import CleaningService
+from app.application.use_cases.dashboard import DashboardService
 from app.application.use_cases.editing import GridService, HistoryService
 from app.application.use_cases.exports import EXPORT_FAULT_POINTS, ExportService
 from app.application.use_cases.files import FileService
@@ -24,6 +25,7 @@ from app.application.use_cases.workspaces import WorkspaceService
 from app.core.config import Settings
 from app.infrastructure.clock_ids import new_id, utc_now_iso
 from app.infrastructure.database.audit_store import SqliteAuditReader
+from app.infrastructure.database.dashboard_store import SqliteDashboardRepository
 from app.infrastructure.database.edit_store import SqliteEditRepository
 from app.infrastructure.database.export_store import SqliteExportRepository
 from app.infrastructure.database.file_store import SqliteFileRepository
@@ -62,6 +64,7 @@ class Container:
     reconciliation: ReconciliationService
     exports: ExportService
     structure: StructureService
+    dashboard: DashboardService
     _repo: SqliteWorkspaceRepository
     _jobs: ThreadJobRunner
     shutdown_requested: bool = field(default=False)
@@ -173,6 +176,7 @@ def build_container(
             jobs=jobs,
             new_id=new_id,
         ),
+        dashboard=DashboardService(SqliteDashboardRepository(repo.workspace_db)),
         _repo=repo,
         _jobs=jobs,
     )

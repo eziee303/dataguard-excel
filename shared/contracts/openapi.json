@@ -1484,6 +1484,76 @@
         "title": "CreateWorkspaceRequest",
         "type": "object"
       },
+      "DashboardFileSummaryDto": {
+        "properties": {
+          "compatibility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compatibility"
+          },
+          "displayName": {
+            "title": "Displayname",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "openIssues": {
+            "title": "Openissues",
+            "type": "integer"
+          },
+          "pendingProposals": {
+            "title": "Pendingproposals",
+            "type": "integer"
+          },
+          "recordCount": {
+            "title": "Recordcount",
+            "type": "integer"
+          },
+          "scannedCells": {
+            "title": "Scannedcells",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "versionNo": {
+            "title": "Versionno",
+            "type": "integer"
+          },
+          "worksheetCount": {
+            "title": "Worksheetcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "format",
+          "status",
+          "compatibility",
+          "versionNo",
+          "worksheetCount",
+          "recordCount",
+          "scannedCells",
+          "openIssues",
+          "pendingProposals"
+        ],
+        "title": "DashboardFileSummaryDto",
+        "type": "object"
+      },
       "DecisionsDto": {
         "properties": {
           "changed": {
@@ -7665,6 +7735,272 @@
         "title": "WorksheetDto",
         "type": "object"
       },
+      "WorkspaceDashboardDto": {
+        "properties": {
+          "appliedProposals": {
+            "title": "Appliedproposals",
+            "type": "integer"
+          },
+          "approvedChanges": {
+            "title": "Approvedchanges",
+            "type": "integer"
+          },
+          "approvedProposals": {
+            "title": "Approvedproposals",
+            "type": "integer"
+          },
+          "completedExports": {
+            "title": "Completedexports",
+            "type": "integer"
+          },
+          "completionPct": {
+            "title": "Completionpct",
+            "type": "number"
+          },
+          "criticalErrors": {
+            "title": "Criticalerrors",
+            "type": "integer"
+          },
+          "decidedMatchGroups": {
+            "title": "Decidedmatchgroups",
+            "type": "integer"
+          },
+          "exactMatches": {
+            "title": "Exactmatches",
+            "type": "integer"
+          },
+          "executedOperations": {
+            "title": "Executedoperations",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardFileSummaryDto"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "filesByStatus": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Filesbystatus",
+            "type": "object"
+          },
+          "generatedAt": {
+            "title": "Generatedat",
+            "type": "string"
+          },
+          "ignoredIssues": {
+            "title": "Ignoredissues",
+            "type": "integer"
+          },
+          "incompleteNames": {
+            "title": "Incompletenames",
+            "type": "integer"
+          },
+          "infos": {
+            "title": "Infos",
+            "type": "integer"
+          },
+          "invalidValues": {
+            "title": "Invalidvalues",
+            "type": "integer"
+          },
+          "latestCleaningAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestcleaningat"
+          },
+          "latestCleaningRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestcleaningrunid"
+          },
+          "latestMatchingAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestmatchingat"
+          },
+          "latestMatchingRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestmatchingrunid"
+          },
+          "latestValidationAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestvalidationat"
+          },
+          "latestValidationRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestvalidationrunid"
+          },
+          "missingValues": {
+            "title": "Missingvalues",
+            "type": "integer"
+          },
+          "openIssues": {
+            "title": "Openissues",
+            "type": "integer"
+          },
+          "openMatchGroups": {
+            "title": "Openmatchgroups",
+            "type": "integer"
+          },
+          "pendingProposals": {
+            "title": "Pendingproposals",
+            "type": "integer"
+          },
+          "potentialDuplicates": {
+            "title": "Potentialduplicates",
+            "type": "integer"
+          },
+          "rejectedProposals": {
+            "title": "Rejectedproposals",
+            "type": "integer"
+          },
+          "remainingIssues": {
+            "title": "Remainingissues",
+            "type": "integer"
+          },
+          "resolvedIssues": {
+            "title": "Resolvedissues",
+            "type": "integer"
+          },
+          "similarityMatches": {
+            "title": "Similaritymatches",
+            "type": "integer"
+          },
+          "totalActionableItems": {
+            "title": "Totalactionableitems",
+            "type": "integer"
+          },
+          "totalColumns": {
+            "title": "Totalcolumns",
+            "type": "integer"
+          },
+          "totalFiles": {
+            "title": "Totalfiles",
+            "type": "integer"
+          },
+          "totalProposals": {
+            "title": "Totalproposals",
+            "type": "integer"
+          },
+          "totalRecords": {
+            "title": "Totalrecords",
+            "type": "integer"
+          },
+          "totalScannedCells": {
+            "title": "Totalscannedcells",
+            "type": "integer"
+          },
+          "totalWorksheets": {
+            "title": "Totalworksheets",
+            "type": "integer"
+          },
+          "unresolvedConflicts": {
+            "title": "Unresolvedconflicts",
+            "type": "integer"
+          },
+          "warnings": {
+            "title": "Warnings",
+            "type": "integer"
+          },
+          "workspaceId": {
+            "title": "Workspaceid",
+            "type": "string"
+          },
+          "workspaceName": {
+            "title": "Workspacename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "generatedAt",
+          "totalFiles",
+          "filesByStatus",
+          "totalWorksheets",
+          "totalRecords",
+          "totalColumns",
+          "totalScannedCells",
+          "latestValidationRunId",
+          "latestValidationAt",
+          "criticalErrors",
+          "warnings",
+          "infos",
+          "openIssues",
+          "resolvedIssues",
+          "ignoredIssues",
+          "missingValues",
+          "invalidValues",
+          "incompleteNames",
+          "latestCleaningRunId",
+          "latestCleaningAt",
+          "totalProposals",
+          "pendingProposals",
+          "approvedProposals",
+          "appliedProposals",
+          "rejectedProposals",
+          "latestMatchingRunId",
+          "latestMatchingAt",
+          "potentialDuplicates",
+          "exactMatches",
+          "similarityMatches",
+          "unresolvedConflicts",
+          "openMatchGroups",
+          "decidedMatchGroups",
+          "executedOperations",
+          "approvedChanges",
+          "completedExports",
+          "remainingIssues",
+          "totalActionableItems",
+          "completionPct",
+          "files"
+        ],
+        "title": "WorkspaceDashboardDto",
+        "type": "object"
+      },
       "WorkspaceDto": {
         "properties": {
           "createdAt": {
@@ -7972,6 +8308,145 @@
         "tags": [
           "workspaces",
           "audit"
+        ]
+      }
+    },
+    "/api/v1/audit/export": {
+      "get": {
+        "operationId": "exportAuditReport",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Workspaceid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fileId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fileid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operationId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eventType",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eventtype"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Audit Report",
+        "tags": [
+          "audit",
+          "reports"
         ]
       }
     },
@@ -8435,6 +8910,134 @@
         "summary": "Decide",
         "tags": [
           "cleaning"
+        ]
+      }
+    },
+    "/api/v1/cleaning/runs/{run_id}/export": {
+      "get": {
+        "operationId": "exportCleaningRunReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "proposed",
+                    "approved",
+                    "rejected",
+                    "applied",
+                    "reverted",
+                    "stale"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ruleType",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ruletype"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fileId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fileid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "worksheetId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Worksheetid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Cleaning Run Report",
+        "tags": [
+          "cleaning",
+          "reports"
         ]
       }
     },
@@ -11450,6 +12053,136 @@
         ]
       }
     },
+    "/api/v1/validation/runs/{run_id}/export": {
+      "get": {
+        "operationId": "exportValidationRunReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "warning",
+                    "info"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "resolved",
+                    "ignored",
+                    "superseded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ruleId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ruleid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "worksheetId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Worksheetid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Validation Run Report",
+        "tags": [
+          "validation",
+          "reports"
+        ]
+      }
+    },
     "/api/v1/validation/runs/{run_id}/issues": {
       "get": {
         "operationId": "listValidationIssues",
@@ -12834,6 +13567,48 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/dashboard": {
+      "get": {
+        "operationId": "getWorkspaceDashboard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDashboardDto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Workspace Dashboard",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/files": {
       "get": {
         "operationId": "listFiles",
@@ -13635,6 +14410,295 @@
         "tags": [
           "files",
           "operations"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/reports/export": {
+      "get": {
+        "operationId": "exportWorkspaceReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "summary",
+              "enum": [
+                "summary",
+                "validation",
+                "cleaning",
+                "duplicates",
+                "audit"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "runId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Runid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "warning",
+                    "info"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "issueStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "resolved",
+                    "ignored",
+                    "superseded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Issuestatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proposalStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "proposed",
+                    "approved",
+                    "rejected",
+                    "applied",
+                    "reverted",
+                    "stale"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Proposalstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ruleId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ruleid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ruleType",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ruletype"
+            }
+          },
+          {
+            "in": "query",
+            "name": "worksheetId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Worksheetid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fileId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fileid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operationId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eventType",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Eventtype"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Workspace Report",
+        "tags": [
+          "reports"
         ]
       }
     },

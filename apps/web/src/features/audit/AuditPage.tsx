@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, ShieldCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, Download, FileSpreadsheet, ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { auditReportExportUrl } from '@/features/dashboard/useDashboard';
 import { useActiveWorkspace } from '@/features/files/activeWorkspace';
 import { useFileList } from '@/features/files/useFiles';
 import { ProblemMessage } from '@/features/workspaces/ProblemMessage';
@@ -307,10 +308,34 @@ export function AuditPage() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h1>{t('audit.title')}</h1>
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">{t('audit.intro')}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle>
+                <h1>{t('audit.title')}</h1>
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">{t('audit.intro')}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild size="sm" variant="outline">
+                <a
+                  href={auditReportExportUrl(wsId, 'xlsx', filters)}
+                  download={`audit-report-${wsId}.xlsx`}
+                >
+                  <FileSpreadsheet aria-hidden />
+                  {t('audit.exportExcel')}
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="ghost">
+                <a
+                  href={auditReportExportUrl(wsId, 'csv', filters)}
+                  download={`audit-report-${wsId}.csv`}
+                >
+                  <Download aria-hidden />
+                  {t('audit.exportCsv')}
+                </a>
+              </Button>
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="space-y-6">
           <VerifyChain workspaceId={wsId} />

@@ -1,4 +1,16 @@
-import { Check, Eye, Plus, RotateCcw, Save, Trash2, TriangleAlert, Wand2, X } from 'lucide-react';
+import {
+  Check,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+  TriangleAlert,
+  Wand2,
+  X,
+} from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { cleaningRunExportUrl } from '@/features/dashboard/useDashboard';
 import { useActiveWorkspace } from '@/features/files/activeWorkspace';
 import { cellText } from '@/features/inspector/cellText';
 import { problemText, ProblemMessage } from '@/features/workspaces/ProblemMessage';
@@ -590,10 +603,40 @@ function ProposalsSection({
   const busy = decide.isPending || apply.isPending;
   return (
     <section aria-labelledby={`${base}-title`} className="space-y-4">
-      <h2 id={`${base}-title`} className="text-base font-semibold">
-        {t('quality.proposal.title')}
-      </h2>
-      <p className="text-sm text-muted-foreground">{t('quality.proposal.intro')}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id={`${base}-title`} className="text-base font-semibold">
+            {t('quality.proposal.title')}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t('quality.proposal.intro')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <a
+              href={cleaningRunExportUrl(runId, 'xlsx', {
+                status: filters.status,
+                ruleType: filters.ruleType,
+              })}
+              download={`cleaning-report-${runId}.xlsx`}
+            >
+              <FileSpreadsheet aria-hidden />
+              {t('quality.report.exportExcel')}
+            </a>
+          </Button>
+          <Button asChild size="sm" variant="ghost">
+            <a
+              href={cleaningRunExportUrl(runId, 'csv', {
+                status: filters.status,
+                ruleType: filters.ruleType,
+              })}
+              download={`cleaning-report-${runId}.csv`}
+            >
+              <Download aria-hidden />
+              {t('quality.report.exportCsv')}
+            </a>
+          </Button>
+        </div>
+      </div>
       {c && (
         <div className="space-y-2">
           <CountsBar

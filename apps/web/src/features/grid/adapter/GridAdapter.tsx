@@ -43,6 +43,8 @@ import {
 import { AgGridReact } from 'ag-grid-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
+import { useThemeStore } from '@/components/layout/themeStore';
+
 ModuleRegistry.registerModules([
   InfiniteRowModelModule,
   TextEditorModule,
@@ -318,20 +320,26 @@ function GridAdapterInner<R extends GridRowData>(
     apiRef.current?.refreshCells({ force: true });
   }, [renderKey]);
 
+  const themeMode = useThemeStore((s) => s.theme);
   const theme = useMemo(
     () =>
       themeQuartz.withParams({
+        browserColorScheme: themeMode,
         fontFamily: 'inherit',
         fontSize: 13,
-        backgroundColor: 'var(--background)',
+        backgroundColor: 'var(--card)',
         foregroundColor: 'var(--foreground)',
         borderColor: 'var(--border)',
         headerBackgroundColor: 'var(--muted)',
+        chromeBackgroundColor: 'var(--muted)',
+        menuBackgroundColor: 'var(--card)',
+        oddRowBackgroundColor: themeMode === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(15, 79, 184, 0.025)',
+        rowHoverColor: 'var(--accent)',
         accentColor: 'var(--ring)',
-        rowHeight: 30,
-        headerHeight: 34,
+        rowHeight: 32,
+        headerHeight: 36,
       }),
-    [],
+    [themeMode],
   );
 
   return (

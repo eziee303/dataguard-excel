@@ -13,6 +13,7 @@ from app.api.errors import install_error_handlers
 from app.api.middleware.security import SecurityMiddleware
 from app.api.routes import auth as auth_routes
 from app.api.routes import (
+    dashboard,
     editing,
     exports,
     files,
@@ -86,6 +87,7 @@ def create_app(
     app.include_router(matching.router, prefix=prefix)
     app.include_router(reconciliation.router, prefix=prefix)
     app.include_router(exports.router, prefix=prefix)
+    app.include_router(dashboard.router, prefix=prefix)
     app.include_router(auth_routes.api_router, prefix=prefix)
     app.include_router(auth_routes.bootstrap_router)
 

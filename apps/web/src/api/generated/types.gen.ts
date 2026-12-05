@@ -736,6 +736,56 @@ export type CreateWorkspaceRequest = {
 };
 
 /**
+ * DashboardFileSummaryDto
+ */
+export type DashboardFileSummaryDto = {
+    /**
+     * Compatibility
+     */
+    compatibility: string | null;
+    /**
+     * Displayname
+     */
+    displayName: string;
+    /**
+     * Format
+     */
+    format: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Openissues
+     */
+    openIssues: number;
+    /**
+     * Pendingproposals
+     */
+    pendingProposals: number;
+    /**
+     * Recordcount
+     */
+    recordCount: number;
+    /**
+     * Scannedcells
+     */
+    scannedCells: number;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Versionno
+     */
+    versionNo: number;
+    /**
+     * Worksheetcount
+     */
+    worksheetCount: number;
+};
+
+/**
  * DecisionsDto
  */
 export type DecisionsDto = {
@@ -4244,6 +4294,182 @@ export type WorksheetDto = {
 };
 
 /**
+ * WorkspaceDashboardDto
+ */
+export type WorkspaceDashboardDto = {
+    /**
+     * Appliedproposals
+     */
+    appliedProposals: number;
+    /**
+     * Approvedchanges
+     */
+    approvedChanges: number;
+    /**
+     * Approvedproposals
+     */
+    approvedProposals: number;
+    /**
+     * Completedexports
+     */
+    completedExports: number;
+    /**
+     * Completionpct
+     */
+    completionPct: number;
+    /**
+     * Criticalerrors
+     */
+    criticalErrors: number;
+    /**
+     * Decidedmatchgroups
+     */
+    decidedMatchGroups: number;
+    /**
+     * Exactmatches
+     */
+    exactMatches: number;
+    /**
+     * Executedoperations
+     */
+    executedOperations: number;
+    /**
+     * Files
+     */
+    files: Array<DashboardFileSummaryDto>;
+    /**
+     * Filesbystatus
+     */
+    filesByStatus: {
+        [key: string]: number;
+    };
+    /**
+     * Generatedat
+     */
+    generatedAt: string;
+    /**
+     * Ignoredissues
+     */
+    ignoredIssues: number;
+    /**
+     * Incompletenames
+     */
+    incompleteNames: number;
+    /**
+     * Infos
+     */
+    infos: number;
+    /**
+     * Invalidvalues
+     */
+    invalidValues: number;
+    /**
+     * Latestcleaningat
+     */
+    latestCleaningAt: string | null;
+    /**
+     * Latestcleaningrunid
+     */
+    latestCleaningRunId: string | null;
+    /**
+     * Latestmatchingat
+     */
+    latestMatchingAt: string | null;
+    /**
+     * Latestmatchingrunid
+     */
+    latestMatchingRunId: string | null;
+    /**
+     * Latestvalidationat
+     */
+    latestValidationAt: string | null;
+    /**
+     * Latestvalidationrunid
+     */
+    latestValidationRunId: string | null;
+    /**
+     * Missingvalues
+     */
+    missingValues: number;
+    /**
+     * Openissues
+     */
+    openIssues: number;
+    /**
+     * Openmatchgroups
+     */
+    openMatchGroups: number;
+    /**
+     * Pendingproposals
+     */
+    pendingProposals: number;
+    /**
+     * Potentialduplicates
+     */
+    potentialDuplicates: number;
+    /**
+     * Rejectedproposals
+     */
+    rejectedProposals: number;
+    /**
+     * Remainingissues
+     */
+    remainingIssues: number;
+    /**
+     * Resolvedissues
+     */
+    resolvedIssues: number;
+    /**
+     * Similaritymatches
+     */
+    similarityMatches: number;
+    /**
+     * Totalactionableitems
+     */
+    totalActionableItems: number;
+    /**
+     * Totalcolumns
+     */
+    totalColumns: number;
+    /**
+     * Totalfiles
+     */
+    totalFiles: number;
+    /**
+     * Totalproposals
+     */
+    totalProposals: number;
+    /**
+     * Totalrecords
+     */
+    totalRecords: number;
+    /**
+     * Totalscannedcells
+     */
+    totalScannedCells: number;
+    /**
+     * Totalworksheets
+     */
+    totalWorksheets: number;
+    /**
+     * Unresolvedconflicts
+     */
+    unresolvedConflicts: number;
+    /**
+     * Warnings
+     */
+    warnings: number;
+    /**
+     * Workspaceid
+     */
+    workspaceId: string;
+    /**
+     * Workspacename
+     */
+    workspaceName: string;
+};
+
+/**
  * WorkspaceDto
  */
 export type WorkspaceDto = {
@@ -4380,6 +4606,60 @@ export type ListAuditEventTypesResponses = {
 };
 
 export type ListAuditEventTypesResponse = ListAuditEventTypesResponses[keyof ListAuditEventTypesResponses];
+
+export type ExportAuditReportData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Workspaceid
+         */
+        workspaceId: string;
+        /**
+         * Format
+         */
+        format?: 'xlsx' | 'csv';
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Fileid
+         */
+        fileId?: string | null;
+        /**
+         * Operationid
+         */
+        operationId?: string | null;
+        /**
+         * Eventtype
+         */
+        eventType?: string | null;
+    };
+    url: '/api/v1/audit/export';
+};
+
+export type ExportAuditReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportAuditReportError = ExportAuditReportErrors[keyof ExportAuditReportErrors];
+
+export type ExportAuditReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportAuditReportResponse = ExportAuditReportResponses[keyof ExportAuditReportResponses];
 
 export type VerifyAuditData = {
     body: AuditVerifyRequest;
@@ -4688,6 +4968,57 @@ export type DecideCleaningProposalsResponses = {
 };
 
 export type DecideCleaningProposalsResponse = DecideCleaningProposalsResponses[keyof DecideCleaningProposalsResponses];
+
+export type ExportCleaningRunReportData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * Format
+         */
+        format?: 'xlsx' | 'csv';
+        /**
+         * Status
+         */
+        status?: 'proposed' | 'approved' | 'rejected' | 'applied' | 'reverted' | 'stale' | null;
+        /**
+         * Ruletype
+         */
+        ruleType?: string | null;
+        /**
+         * Fileid
+         */
+        fileId?: string | null;
+        /**
+         * Worksheetid
+         */
+        worksheetId?: string | null;
+    };
+    url: '/api/v1/cleaning/runs/{run_id}/export';
+};
+
+export type ExportCleaningRunReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportCleaningRunReportError = ExportCleaningRunReportErrors[keyof ExportCleaningRunReportErrors];
+
+export type ExportCleaningRunReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportCleaningRunReportResponse = ExportCleaningRunReportResponses[keyof ExportCleaningRunReportResponses];
 
 export type ListCleaningProposalsData = {
     body?: never;
@@ -6534,6 +6865,57 @@ export type GetValidationCountsResponses = {
 
 export type GetValidationCountsResponse = GetValidationCountsResponses[keyof GetValidationCountsResponses];
 
+export type ExportValidationRunReportData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * Format
+         */
+        format?: 'xlsx' | 'csv';
+        /**
+         * Severity
+         */
+        severity?: 'critical' | 'warning' | 'info' | null;
+        /**
+         * Status
+         */
+        status?: 'open' | 'resolved' | 'ignored' | 'superseded' | null;
+        /**
+         * Ruleid
+         */
+        ruleId?: string | null;
+        /**
+         * Worksheetid
+         */
+        worksheetId?: string | null;
+    };
+    url: '/api/v1/validation/runs/{run_id}/export';
+};
+
+export type ExportValidationRunReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportValidationRunReportError = ExportValidationRunReportErrors[keyof ExportValidationRunReportErrors];
+
+export type ExportValidationRunReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportValidationRunReportResponse = ExportValidationRunReportResponses[keyof ExportValidationRunReportResponses];
+
 export type ListValidationIssuesData = {
     body?: never;
     path: {
@@ -7357,6 +7739,36 @@ export type PutColumnMappingsResponses = {
 
 export type PutColumnMappingsResponse = PutColumnMappingsResponses[keyof PutColumnMappingsResponses];
 
+export type GetWorkspaceDashboardData = {
+    body?: never;
+    path: {
+        /**
+         * Workspace Id
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/dashboard';
+};
+
+export type GetWorkspaceDashboardErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetWorkspaceDashboardError = GetWorkspaceDashboardErrors[keyof GetWorkspaceDashboardErrors];
+
+export type GetWorkspaceDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorkspaceDashboardDto;
+};
+
+export type GetWorkspaceDashboardResponse = GetWorkspaceDashboardResponses[keyof GetWorkspaceDashboardResponses];
+
 export type ListFilesData = {
     body?: never;
     path: {
@@ -7829,6 +8241,93 @@ export type ListOperationsResponses = {
 };
 
 export type ListOperationsResponse = ListOperationsResponses[keyof ListOperationsResponses];
+
+export type ExportWorkspaceReportData = {
+    body?: never;
+    path: {
+        /**
+         * Workspace Id
+         */
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * Kind
+         */
+        kind?: 'summary' | 'validation' | 'cleaning' | 'duplicates' | 'audit';
+        /**
+         * Format
+         */
+        format?: 'xlsx' | 'csv';
+        /**
+         * Runid
+         */
+        runId?: string | null;
+        /**
+         * Severity
+         */
+        severity?: 'critical' | 'warning' | 'info' | null;
+        /**
+         * Issuestatus
+         */
+        issueStatus?: 'open' | 'resolved' | 'ignored' | 'superseded' | null;
+        /**
+         * Proposalstatus
+         */
+        proposalStatus?: 'proposed' | 'approved' | 'rejected' | 'applied' | 'reverted' | 'stale' | null;
+        /**
+         * Ruleid
+         */
+        ruleId?: string | null;
+        /**
+         * Ruletype
+         */
+        ruleType?: string | null;
+        /**
+         * Worksheetid
+         */
+        worksheetId?: string | null;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Fileid
+         */
+        fileId?: string | null;
+        /**
+         * Operationid
+         */
+        operationId?: string | null;
+        /**
+         * Eventtype
+         */
+        eventType?: string | null;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/reports/export';
+};
+
+export type ExportWorkspaceReportErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportWorkspaceReportError = ExportWorkspaceReportErrors[keyof ExportWorkspaceReportErrors];
+
+export type ExportWorkspaceReportResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportWorkspaceReportResponse = ExportWorkspaceReportResponses[keyof ExportWorkspaceReportResponses];
 
 export type ListValidationProfilesData = {
     body?: never;

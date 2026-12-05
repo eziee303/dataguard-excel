@@ -248,7 +248,7 @@ function SheetPreview({ sheet }: { sheet: WorksheetDto }) {
                     return (
                       <td
                         key={c}
-                        className={`max-w-64 truncate border px-2 py-1 ${edited ? 'bg-amber-100' : ''} ${selected === ref ? 'outline outline-2 outline-primary' : ''}`}
+                        className={`max-w-64 truncate border px-2 py-1 ${edited ? 'bg-warning/15 font-medium' : ''} ${selected === ref ? 'outline outline-2 outline-primary' : ''}`}
                       >
                         <button
                           type="button"

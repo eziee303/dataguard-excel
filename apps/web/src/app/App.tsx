@@ -29,6 +29,9 @@ const ExportPage = lazy(() =>
   import('@/features/exports/ExportPage').then((m) => ({ default: m.ExportPage })),
 );
 const AuditPage = lazy(() => import('@/features/audit/AuditPage').then((m) => ({ default: m.AuditPage })));
+const DashboardPage = lazy(() =>
+  import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
 
 /** The editor is opened from the files page or from an issue / proposal (with a target cell). */
 interface Editing {
@@ -61,12 +64,6 @@ export function App() {
       >
         {unauthorized ? (
           <SignInRequired />
-        ) : page === 'workspaces' ? (
-          <WorkspaceManagerPage
-            onOpenFiles={() => {
-              setPage('files');
-            }}
-          />
         ) : showEditor ? (
           <Suspense fallback={<p role="status">{loadingText}</p>}>
             <WorkbookEditor
@@ -79,6 +76,24 @@ export function App() {
               }}
             />
           </Suspense>
+        ) : page === 'dashboard' ? (
+          <Suspense fallback={<p role="status">{loadingText}</p>}>
+            <DashboardPage
+              onNavigate={(p) => {
+                setEditing(null);
+                setPage(p);
+              }}
+              onOpenEditor={(fileId) => {
+                setEditing({ fileId });
+              }}
+            />
+          </Suspense>
+        ) : page === 'workspaces' ? (
+          <WorkspaceManagerPage
+            onOpenFiles={() => {
+              setPage('files');
+            }}
+          />
         ) : page === 'files' ? (
           <FilesPage
             onOpenEditor={(fileId) => {

@@ -13,6 +13,9 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -22,6 +25,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-border: var(--border);
@@ -32,26 +36,58 @@
   --radius-lg: var(--radius);
 }
 
+/* High-Contrast Brand Palette (DataGuard Royal Sapphire + Emerald Excel Green, WCAG AA/AAA) */
 :root {
-  --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --success: oklch(0.527 0.154 150.069);
-  --warning: oklch(0.666 0.179 58.318);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: #f3f6fc;
+  --foreground: #0b1324;
+  --card: #ffffff;
+  --card-foreground: #0b1324;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0b1324;
+  --sidebar-border: #c2cee0;
+  --primary: #0f4fb8;
+  --primary-foreground: #ffffff;
+  --secondary: #e4ecf7;
+  --secondary-foreground: #0d1b33;
+  --muted: #edf2f9;
+  --muted-foreground: #36455c;
+  --accent: #dbe7fb;
+  --accent-foreground: #0b234a;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --success: #0b6e3d;
+  --warning: #9a5200;
+  --border: #c2cee0;
+  --input: #9fb0c8;
+  --ring: #1d63dc;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #080e1a;
+  --foreground: #f1f5fb;
+  --card: #101a2d;
+  --card-foreground: #f1f5fb;
+  --sidebar: #0c1424;
+  --sidebar-foreground: #f1f5fb;
+  --sidebar-border: #2a3d5d;
+  --primary: #5caeff;
+  --primary-foreground: #071224;
+  --secondary: #1c2b46;
+  --secondary-foreground: #eff4fb;
+  --muted: #162238;
+  --muted-foreground: #b2c1d8;
+  --accent: #213558;
+  --accent-foreground: #f8fafc;
+  --destructive: #f87171;
+  --destructive-foreground: #180607;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --border: #2a3d5d;
+  --input: #3b5278;
+  --ring: #5caeff;
 }
 
 @layer base {
@@ -59,7 +95,17 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans antialiased selection:bg-primary/20 selection:text-foreground;
+  }
+  table thead tr {
+    @apply bg-muted/70 text-foreground;
+  }
+  table tbody tr {
+    @apply transition-colors hover:bg-accent/35;
+  }
+  select option {
+    background-color: var(--card);
+    color: var(--foreground);
   }
 }
 
@@ -68,7 +114,7 @@
  * edge, stale formula results get a ⟳ glyph, original values are shown in italics. */
 .dg-edited,
 .dg-legend.dg-edited {
-  background-color: color-mix(in oklab, var(--warning) 16%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 18%, transparent);
   box-shadow: inset 3px 0 0 var(--warning);
 }
 [dir='rtl'] .dg-edited {
@@ -114,6 +160,6 @@
 /* The active cell stays visibly outlined even when the browser focus is elsewhere (e.g. right after
    jumping to an issue / proposal, or a "go to cell"), so the user sees where they landed. */
 .ag-cell.ag-cell-focus {
-  outline: 2px solid var(--color-ring, #2563eb);
+  outline: 2px solid var(--color-ring, #1d63dc);
   outline-offset: -2px;
 }

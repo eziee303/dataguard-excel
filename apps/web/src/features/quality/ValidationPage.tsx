@@ -1,4 +1,4 @@
-import { Check, EyeOff, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Download, EyeOff, FileSpreadsheet, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { validationRunExportUrl } from '@/features/dashboard/useDashboard';
 import { useActiveWorkspace } from '@/features/files/activeWorkspace';
 import { problemText, ProblemMessage } from '@/features/workspaces/ProblemMessage';
 
@@ -557,9 +558,39 @@ function IssuesSection({
   const c = counts.data;
   return (
     <section aria-labelledby={`${base}-title`} className="space-y-4">
-      <h2 id={`${base}-title`} className="text-base font-semibold">
-        {t('quality.issue.title')}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={`${base}-title`} className="text-base font-semibold">
+          {t('quality.issue.title')}
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <a
+              href={validationRunExportUrl(runId, 'xlsx', {
+                severity: filters.severity,
+                status: filters.status,
+                ruleId: filters.ruleId,
+              })}
+              download={`validation-report-${runId}.xlsx`}
+            >
+              <FileSpreadsheet aria-hidden />
+              {t('quality.report.exportExcel')}
+            </a>
+          </Button>
+          <Button asChild size="sm" variant="ghost">
+            <a
+              href={validationRunExportUrl(runId, 'csv', {
+                severity: filters.severity,
+                status: filters.status,
+                ruleId: filters.ruleId,
+              })}
+              download={`validation-report-${runId}.csv`}
+            >
+              <Download aria-hidden />
+              {t('quality.report.exportCsv')}
+            </a>
+          </Button>
+        </div>
+      </div>
       {c && (
         <div className="space-y-2">
           <CountsBar

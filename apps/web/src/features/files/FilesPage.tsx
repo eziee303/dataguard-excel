@@ -211,7 +211,7 @@ function FileRow({
             )}
           </p>
           {file.warnings?.map((w) => (
-            <p key={w} className="text-xs text-amber-700">
+            <p key={w} className="text-xs font-medium text-warning">
               {t(`files.warnings.${w}`, { defaultValue: w })}
             </p>
           ))}
