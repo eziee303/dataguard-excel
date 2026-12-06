@@ -10,6 +10,7 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$REPO/release}"
+mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"  # absolute: makensis resolves paths from packaging/
 VENV="${BUILD_VENV:-$HOME/.cache/dg-build-venv}"
 PY="${PYTHON:-python3.13}"
 VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' "$REPO/backend/app/core/config.py")"
