@@ -90,7 +90,13 @@ def test_end_to_end_launch(tmp_path: Path) -> None:
     env.pop("DG_PORT", None)
     cmd = [sys.executable, "-m", "app", "--no-browser"]
     proc = subprocess.Popen(
-        cmd, cwd=BACKEND, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        cmd,
+        cwd=BACKEND,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
     )
     try:
         url = ""
@@ -114,7 +120,9 @@ def test_end_to_end_launch(tmp_path: Path) -> None:
         assert reused.value.code == 401  # OTP single use
 
         # Second launch hands over to the running instance with a fresh OTP.
-        second = subprocess.run(cmd, cwd=BACKEND, env=env, capture_output=True, text=True, timeout=30)
+        second = subprocess.run(
+            cmd, cwd=BACKEND, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=30
+        )
         assert second.returncode == 0 and "/auth/bootstrap?otp=" in second.stdout
         assert second.stdout.strip().splitlines()[-1] != url
 
@@ -156,7 +164,8 @@ def test_sigterm_stops_gracefully_and_cleans_up(tmp_path: Path) -> None:
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     try:
         deadline = time.monotonic() + 30
@@ -186,7 +195,8 @@ def test_fixed_port_in_use_reports_error(tmp_path: Path) -> None:
             cwd=BACKEND,
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
         )
         assert result.returncode == 2 and str(port) in result.stderr
