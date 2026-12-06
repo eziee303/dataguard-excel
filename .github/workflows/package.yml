@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["release"]  # push to `release` builds the Setup.exe without needing a tag
   pull_request:
     paths:
       - packaging/**
