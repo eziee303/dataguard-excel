@@ -85,7 +85,12 @@ Section "DataGuard Excel" SecMain
   ; Remove previous _internal runtime cleanly on upgrade before copying fresh files
   RMDir /r "$INSTDIR\_internal"
 
+!ifdef NSIS_WIN32_MAKENSIS
   File /r "${PKG_DIR}\*"
+!else
+  ; makensis on Linux/macOS (CI validation only) needs a POSIX separator
+  File /r "${PKG_DIR}/*"
+!endif
 
   ; Write uninstaller
   WriteUninstaller "$INSTDIR\Uninstall.exe"
