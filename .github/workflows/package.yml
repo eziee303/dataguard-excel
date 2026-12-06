@@ -59,8 +59,17 @@ jobs:
           uv pip install --require-hashes -r requirements-dev.lock
           uv pip install --no-deps -e .
 
+      # makensis builds the single-file DataGuardExcel-Setup-<ver>-win-x64.exe (ADR-039).
+      - name: Install NSIS 3
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+          }
+
       # Windows PowerShell 5.1 on purpose: it is what end users and admins have.
-      - name: Build package (PyInstaller onedir, Defender scan, zip)
+      - name: Build package (PyInstaller onedir, Defender scan, zip, Setup.exe)
         shell: powershell
         run: .\scripts\windows\build_package.ps1
 
