@@ -45,6 +45,10 @@ $env:PYTHONUTF8 = '1'
 $placed = & $Py $Smoke --package $Package --fixtures $Fixtures --work $Work --place-only
 if ($LASTEXITCODE -ne 0) { throw "placing the package failed: $placed" }
 $Exe = ($placed | ConvertFrom-Json).exe
+# %TEMP% on runners is an 8.3 short path (C:\Users\RUNNER~1\...). Windows Firewall rejects such
+# program paths (error 87), so resolve the final long path first (GetFinalPathNameByHandle).
+$Exe = (& $Py -c "import os, sys; print(os.path.realpath(sys.argv[1]))" $Exe | Select-Object -Last 1).Trim()
+if (-not (Test-Path -LiteralPath $Exe)) { throw "resolved exe path does not exist: $Exe" }
 Write-Host "Package placed: $Exe"
 
 $ruleName = 'DataGuardExcel smoke - block outbound'
@@ -54,7 +58,16 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if (-not $AllowNetwork) {
   if ($isAdmin) {
     Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName $ruleName -Direction Outbound -Program $Exe -Action Block | Out-Null
+    try {
+      New-NetFirewallRule -DisplayName $ruleName -Direction Outbound -Program $Exe -Action Block | Out-Null
+    }
+    catch {
+      # Fallback: netsh takes the same rule through a different API. If both fail, stop: the
+      # offline check must not be skipped silently.
+      Write-Warning "New-NetFirewallRule failed ($($_.Exception.Message)); trying netsh"
+      & netsh advfirewall firewall add rule "name=$ruleName" dir=out action=block "program=$Exe" enable=yes
+      if ($LASTEXITCODE -ne 0) { throw "could not add the offline firewall rule for $Exe" }
+    }
     $offline = 'outbound blocked by Windows Firewall'
   }
   else { Write-Warning 'not elevated: the offline firewall rule was not added' }
