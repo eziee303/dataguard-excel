@@ -112,17 +112,17 @@ def find_desktop_browser() -> Path | None:
             if found:
                 return Path(found)
         return None
-
-    for name in _POSIX_CANDIDATES:
-        found = shutil.which(name)
-        if found:
-            return Path(found)
-    if sys.platform == "darwin":  # pragma: no cover - macOS paths
-        for mac_path in _MACOS_CANDIDATES:
-            candidate = Path(mac_path)
-            if candidate.is_file():
-                return candidate
-    return None
+    else:  # explicit else: mypy on Windows must not see the POSIX search as unreachable code
+        for name in _POSIX_CANDIDATES:
+            found = shutil.which(name)
+            if found:
+                return Path(found)
+        if sys.platform == "darwin":  # pragma: no cover - macOS paths
+            for mac_path in _MACOS_CANDIDATES:
+                candidate = Path(mac_path)
+                if candidate.is_file():
+                    return candidate
+        return None
 
 
 def prepare_window_profile(profile_dir: Path) -> Path:

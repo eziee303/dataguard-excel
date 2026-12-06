@@ -264,7 +264,8 @@ def install_console_handler(handler: Callable[[int], bool]) -> object | None:  #
         with contextlib.suppress(OSError, AttributeError):
             kernel32.SetConsoleTitleW(CONSOLE_TITLE)
         return callback
-    return None
+    else:  # explicit else: keeps mypy on Windows from flagging this line as unreachable
+        return None
 
 
 # --------------------------------------------------------------------------- server
