@@ -14,7 +14,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -135,9 +135,14 @@ export function AppShell({
   const { t, i18n } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const scrollPanelRef = useRef<HTMLDivElement>(null);
   const isRtl = i18n.dir() === 'rtl';
   const ActiveIcon = ICONS[page];
   const width = wide ? 'max-w-[1680px]' : 'max-w-6xl';
+
+  useEffect(() => {
+    if (scrollPanelRef.current) scrollPanelRef.current.scrollTop = 0;
+  }, [page, wide]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -164,36 +169,41 @@ export function AppShell({
       : ChevronLeft;
 
   return (
-    <div className="flex min-h-screen w-full bg-background text-foreground">
-      {/* Desktop Vertical Sidebar Menu */}
+    <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
+      {/* Desktop Fixed Vertical Sidebar Menu */}
       <aside
         className={cn(
-          'sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xs transition-[width] duration-200 lg:flex',
-          collapsed ? 'w-[4.5rem]' : 'w-64',
+          'z-30 hidden h-full shrink-0 flex-col overflow-hidden border-e border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xs transition-[width] duration-200 lg:flex',
+          collapsed ? 'w-[4.75rem]' : 'w-64',
         )}
       >
         {/* Brand Header */}
         <div
           className={cn(
-            'flex h-16 items-center border-b border-sidebar-border px-3.5',
-            collapsed ? 'justify-center' : 'justify-between gap-2',
+            'flex h-[4.5rem] shrink-0 items-center border-b border-sidebar-border px-3.5',
+            collapsed ? 'justify-center px-2' : 'justify-between gap-2',
           )}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#0b162c] p-1 shadow-xs ring-1 ring-border/60">
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={cn(
+                'flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/12 via-card to-success/12 p-1 shadow-sm ring-1 ring-primary/25',
+                collapsed ? 'size-11' : 'size-12',
+              )}
+            >
               <img
                 src="/brand/logo.png"
                 alt="DataGuard Excel"
-                className="h-7 w-auto select-none object-contain"
+                className="size-full select-none object-contain drop-shadow-xs"
                 draggable={false}
               />
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <p className="truncate text-sm leading-tight font-bold tracking-tight" dir="ltr">
+                <p className="truncate text-[15px] leading-tight font-bold tracking-tight" dir="ltr">
                   {t('app.name')}
                 </p>
-                <p className="truncate text-[11px] text-muted-foreground">{t('app.tagline')}</p>
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{t('app.tagline')}</p>
               </div>
             )}
           </div>
@@ -214,7 +224,7 @@ export function AppShell({
         </div>
 
         {collapsed && (
-          <div className="flex justify-center border-b border-sidebar-border py-2">
+          <div className="flex shrink-0 justify-center border-b border-sidebar-border py-2">
             <Button
               type="button"
               size="icon-xs"
@@ -232,7 +242,7 @@ export function AppShell({
 
         {/* Active Workspace Context Pill */}
         {!collapsed && (
-          <div className="border-b border-sidebar-border px-3.5 py-3">
+          <div className="shrink-0 border-b border-sidebar-border px-3.5 py-3">
             <button
               type="button"
               onClick={() => {
@@ -258,13 +268,16 @@ export function AppShell({
         )}
 
         {/* Vertical Navigation Menu */}
-        <nav aria-label={t('nav.label')} className="flex min-h-0 flex-1 flex-col">
+        <nav
+          aria-label={t('nav.label')}
+          className="dg-scroll-panel flex min-h-0 flex-1 flex-col overflow-y-auto"
+        >
           <NavMenuList page={page} collapsed={collapsed} onSelect={handleNavigate} />
         </nav>
 
         {/* Sidebar Footer: Offline & Security Guarantee Badge */}
         {!collapsed && (
-          <div className="border-t border-sidebar-border px-4 py-3 text-[11px] text-muted-foreground">
+          <div className="shrink-0 border-t border-sidebar-border px-4 py-3 text-[11px] text-muted-foreground">
             <div className="flex items-center gap-2 font-medium text-foreground">
               <span className="size-2 rounded-full bg-success" aria-hidden />
               <span>{t('nav.offlineBadge')}</span>
@@ -288,12 +301,17 @@ export function AppShell({
             }}
           />
           <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl">
-            <div className="flex h-16 items-center justify-between gap-2 border-b border-sidebar-border px-4">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#0b162c] p-1">
-                  <img src="/brand/logo.png" alt="DataGuard Excel" className="h-6 w-auto object-contain" />
+            <div className="flex h-[4.5rem] shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/12 via-card to-success/12 p-1 shadow-sm ring-1 ring-primary/25">
+                  <img
+                    src="/brand/logo.png"
+                    alt="DataGuard Excel"
+                    className="size-full select-none object-contain drop-shadow-xs"
+                    draggable={false}
+                  />
                 </div>
-                <span className="truncate text-sm font-bold" dir="ltr">
+                <span className="truncate text-[15px] font-bold" dir="ltr">
                   {t('app.name')}
                 </span>
               </div>
@@ -309,22 +327,20 @@ export function AppShell({
                 <X aria-hidden />
               </Button>
             </div>
-            <nav aria-label={t('nav.label')} className="flex min-h-0 flex-1 flex-col">
+            <nav
+              aria-label={t('nav.label')}
+              className="dg-scroll-panel flex min-h-0 flex-1 flex-col overflow-y-auto"
+            >
               <NavMenuList page={page} collapsed={false} onSelect={handleNavigate} />
             </nav>
           </aside>
         </div>
       )}
 
-      {/* Main Content Area + Top Utility Bar */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-border bg-card/95 shadow-2xs backdrop-blur supports-[backdrop-filter]:bg-card/85">
-          <div
-            className={cn(
-              'mx-auto flex h-14 items-center justify-between gap-2 px-3 sm:px-6',
-              width,
-            )}
-          >
+      {/* Fixed Top Header + Independently Scrollable Inner Content Panel */}
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="z-20 shrink-0 border-b border-border bg-card shadow-2xs">
+          <div className={cn('mx-auto flex h-14 items-center justify-between gap-2 px-3 sm:px-6', width)}>
             <div className="flex min-w-0 items-center gap-2.5">
               <Button
                 type="button"
@@ -338,8 +354,13 @@ export function AppShell({
               >
                 <Menu aria-hidden />
               </Button>
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[#0b162c] p-1 lg:hidden">
-                <img src="/brand/logo.png" alt="" className="h-5 w-auto object-contain" />
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary/12 via-card to-success/12 p-0.5 shadow-xs ring-1 ring-primary/25 lg:hidden">
+                <img
+                  src="/brand/logo.png"
+                  alt=""
+                  className="size-full select-none object-contain drop-shadow-xs"
+                  draggable={false}
+                />
               </div>
               <div className="flex min-w-0 items-center gap-2">
                 <ActiveIcon className="hidden size-4 shrink-0 text-primary sm:block" aria-hidden />
@@ -363,7 +384,13 @@ export function AppShell({
           </div>
         </header>
 
-        <main className={cn('mx-auto w-full flex-1 px-3 py-5 sm:px-6 sm:py-7', width)}>{children}</main>
+        <div
+          ref={scrollPanelRef}
+          data-testid="main-scroll-panel"
+          className="dg-scroll-panel min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
+          <main className={cn('mx-auto w-full px-3 py-5 sm:px-6 sm:py-7', width)}>{children}</main>
+        </div>
       </div>
     </div>
   );

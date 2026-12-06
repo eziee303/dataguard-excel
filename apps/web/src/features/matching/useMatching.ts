@@ -27,6 +27,7 @@ import {
 } from '@/api/client';
 
 export type ReportSideDto = ReportRecordsPageDto['side'];
+export type ReportColumnsDto = 'all' | 'matched';
 export type ExportSideDto = NonNullable<NonNullable<ExportMatchingRunReportData['query']>['side']>;
 export type ExportFormatDto = NonNullable<NonNullable<ExportMatchingRunReportData['query']>['format']>;
 
@@ -229,8 +230,9 @@ export const reportExportUrl = (
   runId: string,
   side: ExportSideDto = 'all',
   format: ExportFormatDto = 'xlsx',
+  columns: ReportColumnsDto = 'all',
 ) =>
-  `/api/v1/matching/runs/${encodeURIComponent(runId)}/report/export?side=${encodeURIComponent(side)}&format=${encodeURIComponent(format)}`;
+  `/api/v1/matching/runs/${encodeURIComponent(runId)}/report/export?side=${encodeURIComponent(side)}&format=${encodeURIComponent(format)}&columns=${encodeURIComponent(columns)}`;
 
 export function useRunReportSummary(workspaceId: string, runId: string | null) {
   return useQuery({
@@ -241,16 +243,45 @@ export function useRunReportSummary(workspaceId: string, runId: string | null) {
   });
 }
 
-export function useRunReportRecords(workspaceId: string, runId: string | null, side: ReportSideDto | null) {
+export interface ReportRecordsFilters {
+  columns?: ReportColumnsDto;
+  q?: string;
+  classification?: 'exact' | 'high' | 'medium' | 'low' | 'conflicting' | 'none';
+}
+
+export function useRunReportRecords(
+  workspaceId: string,
+  runId: string | null,
+  side: ReportSideDto | null,
+  filters: ReportRecordsFilters = {},
+) {
+  const columns = filters.columns ?? 'all';
+  const q = filters.q?.trim() || undefined;
+  const classification = side === 'matched' ? filters.classification : undefined;
   return useInfiniteQuery({
-    queryKey: [...matchingKey(workspaceId), 'reportRecords', runId, side],
+    queryKey: [
+      ...matchingKey(workspaceId),
+      'reportRecords',
+      runId,
+      side,
+      columns,
+      q ?? '',
+      classification ?? '',
+    ],
     enabled: runId !== null && side !== null,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
       (
         await listMatchingRunReportRecords({
           path: { run_id: runId ?? '' },
-          query: { side: side ?? 'matched', limit: 100, cursor: pageParam ?? null },
+          query: {
+            side: side ?? 'matched',
+            columns,
+            q: q ?? null,
+            classification: classification ?? null,
+            limit: 100,
+            cursor: pageParam ?? null,
+          },
           signal,
           throwOnError: true,
         })

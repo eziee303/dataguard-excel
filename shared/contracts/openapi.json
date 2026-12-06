@@ -1354,7 +1354,8 @@
               "numeric_tolerance",
               "date_equal",
               "identifier",
-              "length"
+              "length",
+              "prefix"
             ],
             "title": "Comparator",
             "type": "string"
@@ -3350,7 +3351,8 @@
               "numeric_tolerance",
               "date_equal",
               "identifier",
-              "length"
+              "length",
+              "prefix"
             ],
             "title": "Comparator",
             "type": "string"
@@ -5543,6 +5545,20 @@
             "title": "Matched",
             "type": "array"
           },
+          "matchedLeftIndices": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Matchedleftindices",
+            "type": "array"
+          },
+          "matchedRightIndices": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Matchedrightindices",
+            "type": "array"
+          },
           "nextCursor": {
             "anyOf": [
               {
@@ -5576,6 +5592,11 @@
             ],
             "title": "Side",
             "type": "string"
+          },
+          "totalCount": {
+            "default": 0,
+            "title": "Totalcount",
+            "type": "integer"
           }
         },
         "required": [
@@ -5995,6 +6016,70 @@
           "similarityPct": {
             "title": "Similaritypct",
             "type": "number"
+          },
+          "sourceFileId": {
+            "default": "",
+            "title": "Sourcefileid",
+            "type": "string"
+          },
+          "sourceFileName": {
+            "default": "",
+            "title": "Sourcefilename",
+            "type": "string"
+          },
+          "sourceSheetName": {
+            "default": "",
+            "title": "Sourcesheetname",
+            "type": "string"
+          },
+          "sourceWorksheetId": {
+            "default": "",
+            "title": "Sourceworksheetid",
+            "type": "string"
+          },
+          "targetFileId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targetfileid"
+          },
+          "targetFileName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targetfilename"
+          },
+          "targetSheetName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targetsheetname"
+          },
+          "targetWorksheetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targetworksheetid"
           }
         },
         "required": [
@@ -9041,6 +9126,62 @@
         ]
       }
     },
+    "/api/v1/cleaning/runs/{run_id}/export-cleaned": {
+      "get": {
+        "description": "The data as uploaded (same columns, rows and formatting) plus one column per cleaned\ncolumn holding only the modified values.",
+        "operationId": "exportCleanedData",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "file_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Cleaned Data",
+        "tags": [
+          "cleaning"
+        ]
+      }
+    },
     "/api/v1/cleaning/runs/{run_id}/proposals": {
       "get": {
         "operationId": "listCleaningProposals",
@@ -10667,6 +10808,20 @@
               "title": "Format",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "columns",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "matched"
+              ],
+              "title": "Columns",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10719,6 +10874,61 @@
               ],
               "title": "Side",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "columns",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "matched"
+              ],
+              "title": "Columns",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "classification",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "exact",
+                    "high",
+                    "medium",
+                    "low",
+                    "none",
+                    "conflicting"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Classification"
             }
           },
           {

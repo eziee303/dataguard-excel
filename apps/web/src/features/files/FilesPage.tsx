@@ -1,8 +1,20 @@
-import { FileSpreadsheet, LoaderCircle, Search, Table2, Trash2, Upload } from 'lucide-react';
+import {
+  FileSpreadsheet,
+  GitCompareArrows,
+  LoaderCircle,
+  Search,
+  Sparkles,
+  SpellCheck,
+  Table2,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useRef, useState, type DragEvent, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { RejectedUploadDto, SourceFileDto, UploadAccepted } from '@/api/client';
+import type { Page } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -157,7 +169,32 @@ function UploadCard({ workspaceId }: { workspaceId: string }) {
           }}
         />
         {files.length > 0 && (
-          <p className="mt-2 text-muted-foreground">{t('files.upload.selected', { count: files.length })}</p>
+          <div className="mt-3 space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              {t('files.upload.selected', { count: files.length })}
+            </p>
+            <ul className="flex flex-wrap justify-center gap-1.5">
+              {files.map((f, idx) => (
+                <li
+                  key={`${f.name}-${String(idx)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs"
+                >
+                  <FileSpreadsheet className="size-3.5 text-success" aria-hidden />
+                  <bdi className="max-w-48 truncate">{f.name}</bdi>
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-destructive"
+                    aria-label={t('files.list.remove')}
+                    onClick={() => {
+                      setFiles((prev) => prev.filter((_, j) => j !== idx));
+                    }}
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
       <p className="text-xs text-muted-foreground">{t('files.upload.noteCopy')}</p>
@@ -298,7 +335,13 @@ function FileRow({
   );
 }
 
-export function FilesPage({ onOpenEditor }: { onOpenEditor?: (fileId: string) => void } = {}) {
+export function FilesPage({
+  onOpenEditor,
+  onNavigate,
+}: {
+  onOpenEditor?: (fileId: string) => void;
+  onNavigate?: (page: Page) => void;
+} = {}) {
   const { t } = useTranslation();
   const workspace = useActiveWorkspace((s) => s.workspace);
   const [inspecting, setInspecting] = useState<string | null>(null);
@@ -314,12 +357,15 @@ export function FilesPage({ onOpenEditor }: { onOpenEditor?: (fileId: string) =>
     );
   }
   const files = (list.data ?? []).filter((f) => f.status !== 'removed');
+  const readyFiles = files.filter(
+    (f) => f.status !== 'new' && f.status !== 'analyzing' && f.status !== 'failed',
+  );
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1>{t('files.title')}</h1>
+            <h1 className="text-xl font-bold">{t('files.title')}</h1>
           </CardTitle>
           <p className="text-sm text-muted-foreground" dir="auto">
             {t('files.workspaceLabel', { name: workspace.name })}
@@ -327,6 +373,46 @@ export function FilesPage({ onOpenEditor }: { onOpenEditor?: (fileId: string) =>
         </CardHeader>
         <CardContent className="space-y-6">
           <UploadCard workspaceId={workspace.id} />
+          {onNavigate && readyFiles.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] px-4 py-3">
+              <p className="text-sm font-medium">{t('files.quickActions.hint')}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={readyFiles.length >= 2 ? 'default' : 'outline'}
+                  onClick={() => {
+                    onNavigate('matching');
+                  }}
+                >
+                  <GitCompareArrows aria-hidden />
+                  {t('files.quickActions.matching')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    onNavigate('cleaning');
+                  }}
+                >
+                  <Sparkles aria-hidden />
+                  {t('files.quickActions.cleaning')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    onNavigate('validation');
+                  }}
+                >
+                  <SpellCheck aria-hidden />
+                  {t('files.quickActions.validation')}
+                </Button>
+              </div>
+            </div>
+          )}
           {list.isPending && <p role="status">{t('workspaces.loading')}</p>}
           <ProblemMessage error={list.error} />
           {list.isSuccess && files.length === 0 && (

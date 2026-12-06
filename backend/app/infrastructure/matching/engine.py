@@ -60,6 +60,10 @@ class RapidFuzzEngine:
             if length_target is not None:
                 return 1.0 if len(a) == length_target and len(b) == length_target else 0.0
             return 1.0 if len(a) == len(b) else 0.0
+        if comparator is Comparator.PREFIX:
+            if length_target is not None:
+                return 1.0 if a[:length_target] == b[:length_target] else 0.0
+            return 1.0 if a == b else 0.0
         return 1.0 if a == b else 0.0
 
     # ------------------------------------------------------------------ run
@@ -294,6 +298,10 @@ class _FieldArrays:
 
     def __init__(self, f: MatchField, left: Sequence[str], right: Sequence[str]) -> None:
         self.f = f
+        if f.comparator is Comparator.PREFIX and f.length_target is not None:
+            n = f.length_target
+            left = [v[:n] for v in left]
+            right = [v[:n] for v in right]
         self.left = np.asarray(left, dtype=object)
         self.right = np.asarray(right, dtype=object)
         self.length_target = f.length_target

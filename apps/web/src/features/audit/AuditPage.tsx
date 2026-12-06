@@ -317,19 +317,13 @@ export function AuditPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild size="sm" variant="outline">
-                <a
-                  href={auditReportExportUrl(wsId, 'xlsx', filters)}
-                  download={`audit-report-${wsId}.xlsx`}
-                >
+                <a href={auditReportExportUrl(wsId, 'xlsx', filters)} download={`audit-report-${wsId}.xlsx`}>
                   <FileSpreadsheet aria-hidden />
                   {t('audit.exportExcel')}
                 </a>
               </Button>
               <Button asChild size="sm" variant="ghost">
-                <a
-                  href={auditReportExportUrl(wsId, 'csv', filters)}
-                  download={`audit-report-${wsId}.csv`}
-                >
+                <a href={auditReportExportUrl(wsId, 'csv', filters)} download={`audit-report-${wsId}.csv`}>
                   <Download aria-hidden />
                   {t('audit.exportCsv')}
                 </a>

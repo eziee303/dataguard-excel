@@ -165,7 +165,8 @@ describe('DashboardPage', () => {
     expect(navigated).toContain('validation');
 
     // Click Open Editor button on the employees.xlsx row
-    const row = screen.getByText('employees.xlsx').closest('tr')!;
+    const row = screen.getByText('employees.xlsx').closest('tr');
+    if (!row) throw new Error('expected employees row');
     await user.click(within(row).getByRole('button', { name: 'فتح المحرر' }));
     expect(openedFiles).toEqual(['file-1']);
   });

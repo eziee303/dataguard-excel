@@ -554,4 +554,49 @@ describe('MatchingPage', () => {
     expect(payload.rules[0]?.comparator).toBe('length');
     expect(payload.rules[0]?.lengthTarget).toBe(12);
   });
+
+  it('supports prefix (first N characters) comparator and unified Save & Run action', async () => {
+    const calls = server((req, url) => {
+      if (url.pathname.endsWith('/matching/profiles') && req.method === 'POST') {
+        return json({ ...profile, id: '01P_PREF' }, 201);
+      }
+      if (url.pathname.endsWith('/matching/runs') && req.method === 'POST') {
+        return json({ runId: '01RUN', jobId: '01J_PREF' }, 202);
+      }
+      if (url.pathname.endsWith('/matching/profiles')) return json({ items: [] });
+      if (url.pathname.endsWith('/matching/runs')) return json({ items: [] });
+      return common(url);
+    });
+    renderWithQuery(<MatchingPage onOpenCell={vi.fn()} />);
+    const source = await screen.findByLabelText('الورقة المصدر');
+    await waitFor(() => {
+      expect(within(source).getAllByRole('option').length).toBeGreaterThan(1);
+    });
+    await userEvent.selectOptions(source, '01L');
+    await userEvent.selectOptions(screen.getByLabelText('الورقة الهدف'), '01R');
+
+    await userEvent.click(screen.getByRole('button', { name: 'إضافة حقل' }));
+    const rulesTable = await screen.findByRole('table', { name: 'الحقول المقارنة' });
+    const comparatorSelect = within(rulesTable).getByLabelText('طريقة المقارنة');
+    await userEvent.selectOptions(comparatorSelect, 'prefix');
+
+    const lenInput = within(rulesTable).getByLabelText('عدد الأحرف المطلوب');
+    expect(lenInput).toHaveValue(5);
+    await userEvent.clear(lenInput);
+    await userEvent.type(lenInput, '8');
+
+    await userEvent.click(screen.getByRole('button', { name: 'حفظ وتشغيل المطابقة' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/matching/profiles'))).toBe(true);
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/matching/runs'))).toBe(true);
+    });
+    const postProfile = calls.find((c) => c.method === 'POST' && c.url.endsWith('/matching/profiles'));
+    const payload = (await postProfile?.json()) as {
+      name: string;
+      rules: Array<{ comparator: string; lengthTarget: number }>;
+    };
+    expect(payload.name.length).toBeGreaterThan(0);
+    expect(payload.rules[0]?.comparator).toBe('prefix');
+    expect(payload.rules[0]?.lengthTarget).toBe(8);
+  });
 });

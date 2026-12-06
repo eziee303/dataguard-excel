@@ -33,6 +33,7 @@ from app.api.schemas.matching import (
     MatchingRunRequest,
     MatchingTemplateDto,
     MatchingTemplateListDto,
+    ReportColumnsDto,
     ReportRecordDto,
     ReportRecordsPageDto,
     ReportSideDto,
@@ -281,26 +282,43 @@ def run_report_records(
     m: MatchingDep,
     svc: FilesDep,
     side: ReportSideDto = "matched",
+    columns: ReportColumnsDto = "all",
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    classification: MatchClassDto | None = None,
     cursor: Annotated[str | None, Query(max_length=32)] = None,
     limit: Limit = 100,
 ) -> ReportRecordsPageDto:
     ws = svc.locate("matching_run", run_id)
     rs = ReportSide(side)
-    l_headers, r_headers, page = m.run_report_records(ws, run_id, rs, PageRequest(limit=limit, cursor=cursor))
+    view = m.run_report_records(
+        ws,
+        run_id,
+        rs,
+        PageRequest(limit=limit, cursor=cursor),
+        columns=columns,
+        query=q,
+        classification=MatchClass(classification) if classification else None,
+    )
     if rs is ReportSide.MATCHED:
         return ReportRecordsPageDto(
             side=side,
-            left_headers=list(l_headers),
-            right_headers=list(r_headers),
-            matched=[MatchedPairViewDto.of(p) for p in page.items if isinstance(p, MatchedPairView)],
-            next_cursor=page.next_cursor,
+            left_headers=list(view.left_headers),
+            right_headers=list(view.right_headers),
+            matched_left_indices=list(view.matched_left_indices),
+            matched_right_indices=list(view.matched_right_indices),
+            total_count=view.total_count,
+            matched=[MatchedPairViewDto.of(p) for p in view.items if isinstance(p, MatchedPairView)],
+            next_cursor=view.next_cursor,
         )
     return ReportRecordsPageDto(
         side=side,
-        left_headers=list(l_headers),
-        right_headers=list(r_headers),
-        records=[ReportRecordDto.of(r) for r in page.items if isinstance(r, ReportRecord)],
-        next_cursor=page.next_cursor,
+        left_headers=list(view.left_headers),
+        right_headers=list(view.right_headers),
+        matched_left_indices=list(view.matched_left_indices),
+        matched_right_indices=list(view.matched_right_indices),
+        total_count=view.total_count,
+        records=[ReportRecordDto.of(r) for r in view.items if isinstance(r, ReportRecord)],
+        next_cursor=view.next_cursor,
     )
 
 
@@ -317,9 +335,12 @@ def export_run_report(
     svc: FilesDep,
     side: ExportSideDto = "all",
     export_format: Annotated[ExportFormatDto, Query(alias="format")] = "xlsx",
+    columns: ReportColumnsDto = "all",
 ) -> Response:
     ws = svc.locate("matching_run", run_id)
-    payload, fname, media_type = m.run_report_export(ws, run_id, side=side, fmt=export_format)
+    payload, fname, media_type = m.run_report_export(
+        ws, run_id, side=side, fmt=export_format, columns=columns
+    )
     return Response(
         content=payload,
         media_type=media_type,

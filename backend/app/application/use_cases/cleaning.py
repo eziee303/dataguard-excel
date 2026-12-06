@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.application.services.tabular_report import XLSX_MEDIA_TYPE, build_xlsx_bytes
 from app.application.use_cases.operations import CellSetItem, CellSetRequest, OperationService
 from app.application.use_cases.quality_common import (
     MAX_STORED_RESULTS,
@@ -38,9 +39,10 @@ from app.domain.entities.quality import (
     RunScope,
 )
 from app.domain.errors import StaleProposalError, ValidationFailedError
-from app.domain.interfaces.files import FileRepository
+from app.domain.interfaces.files import FileRepository, WorkspaceFiles
 from app.domain.interfaces.ports import JobContext, JobRunner, Page, PageRequest
 from app.domain.interfaces.quality import QualityRepository
+from app.domain.interfaces.subset_export import ExtraColumnSpec, SheetExportSpec, SubsetWorkbookBuilder
 from app.domain.rules.cell_edit import MAX_COL
 from app.domain.rules.cleaning import (
     CLEANING_DEFAULT_ENABLED,
@@ -138,12 +140,17 @@ class CleaningService:
         quality: QualityRepository,
         jobs: JobRunner,
         operations: OperationService,
+        *,
+        ws_files: WorkspaceFiles | None = None,
+        subset_builder: SubsetWorkbookBuilder | None = None,
     ) -> None:
         self._files = files
         self._quality = quality
         self._jobs = jobs
         self._ops = operations
         self._scope = ScopeResolver(files, quality)
+        self._ws_files = ws_files
+        self._subset_builder = subset_builder
 
     # ------------------------------------------------------------------ preview (no data)
     @staticmethod
@@ -492,15 +499,29 @@ class CleaningService:
             )
 
         budget = max(0, APPLY_LIMIT - len(primary_items))
-        all_items = [*primary_items[:APPLY_LIMIT], *copy_items[:budget]]
+        first_batch = [*primary_items[:APPLY_LIMIT], *copy_items[:budget]]
         req = CellSetRequest(
-            items=tuple(all_items),
+            items=tuple(first_batch),
             reason=f"cleaning_column:{run_id}",
             acknowledged=acknowledged,
             op_type="cleaning_apply",
             proposal_ids=tuple(p.id for p in chosen),
         )
         op = self._ops.cell_set(workspace_id, req, expected_revision)
+        overflow = [*primary_items[APPLY_LIMIT:], *copy_items[budget:]]
+        for start in range(0, len(overflow), APPLY_LIMIT):
+            chunk = overflow[start : start + APPLY_LIMIT]
+            self._ops.cell_set(
+                workspace_id,
+                CellSetRequest(
+                    items=tuple(chunk),
+                    reason=f"cleaning_column:{run_id}",
+                    acknowledged=acknowledged,
+                    op_type="cleaning_apply",
+                    proposal_ids=(),
+                ),
+                None,
+            )
         added: list[AddedColumn] = []
         for wid, new_col, hdr_label, non_empty in planned_cols:
             wc = self._files.append_column(
@@ -508,3 +529,128 @@ class CleaningService:
             )
             added.append(AddedColumn(wid, wc.col_index, wc.letter, wc.header or hdr_label))
         return ApplyResult(operation=op, applied=len(chosen), remaining=remaining, added_columns=tuple(added))
+
+    # ------------------------------------------------------------------ cleaned-data export
+    def export_cleaned_data(
+        self, workspace_id: str, run_id: str, file_id: str | None = None
+    ) -> tuple[bytes, str, str]:
+        """The sheets as uploaded (same columns, rows and formatting) plus one column per cleaned
+        column that holds only the modified values (empty where nothing changed)."""
+        self._quality.get_run(workspace_id, KIND, run_id)
+        by_sheet: dict[str, dict[int, dict[int, Proposal]]] = {}
+        cursor: str | None = None
+        while True:
+            page = self._quality.list_proposals(
+                workspace_id, run_id, ProposalFilter(file_id=file_id), PageRequest(500, cursor)
+            )
+            for p in page.items:
+                if p.status.value in ("rejected", "stale", "reverted") or p.location.row is None:
+                    continue
+                col = p.location.col or 0
+                by_sheet.setdefault(p.location.worksheet_id, {}).setdefault(col, {})[p.location.row] = p
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        if not by_sheet:
+            raise ValidationFailedError(
+                "no cleaned values to export", {"field": "runId", "reason": "no_changes"}
+            )
+
+        planned: list[tuple[Any, Any, str, dict[tuple[int, int], CellValue], list[ExtraColumnSpec]]] = []
+        seen_files: set[str] = set()
+        for wid in sorted(by_sheet):
+            ws = self._files.worksheet(workspace_id, wid)
+            file = self._files.get_file(workspace_id, ws.file_id)
+            seen_files.add(file.display_name)
+            col_map = {c.col_index: c for c in self._files.columns(workspace_id, wid)}
+            per_col = by_sheet[wid]
+            extras: list[ExtraColumnSpec] = []
+            overrides: dict[tuple[int, int], CellValue] = {}
+            for sc in sorted(per_col):
+                meta = col_map.get(sc)
+                fallback_hdr = meta.letter if meta else str(sc)
+                base_hdr = (meta.header if meta and meta.header else None) or fallback_hdr
+                values: dict[int, CellValue] = {}
+                for row, p in per_col[sc].items():
+                    values[row] = p.proposed
+                    if p.status.value == "applied":
+                        overrides[(row, sc)] = p.original  # show the value as it was uploaded
+                extras.append(ExtraColumnSpec(f"{base_hdr} (بعد التنظيف)", sc, values))
+            title = ws.name if len(by_sheet) == 1 else f"{file.display_name.rsplit('.', 1)[0]} - {ws.name}"
+            planned.append((file, ws, title, overrides, extras))
+
+        stem = f"cleaned-{run_id}"
+        if len(seen_files) == 1:
+            stem = f"{next(iter(seen_files)).rsplit('.', 1)[0]}-cleaned"
+        specs = [self._cleaned_spec(workspace_id, f, w, t, o, e) for f, w, t, o, e in planned]
+        if self._subset_builder is not None and specs and all(s is not None for s in specs):
+            ready = [s for s in specs if s is not None]
+            return self._subset_builder.build_xlsx(ready), f"{stem}.xlsx", XLSX_MEDIA_TYPE
+        tables = [self._cleaned_table(workspace_id, w, f, t, o, e) for f, w, t, o, e in planned]
+        return build_xlsx_bytes(tables), f"{stem}.xlsx", XLSX_MEDIA_TYPE
+
+    def _cleaned_spec(
+        self,
+        workspace_id: str,
+        file: Any,
+        ws: Any,
+        title: str,
+        overrides: dict[tuple[int, int], CellValue],
+        extras: list[ExtraColumnSpec],
+    ) -> SheetExportSpec | None:
+        if self._ws_files is None or self._subset_builder is None:
+            return None
+        if file.format not in (FileFormat.XLSX, FileFormat.XLSM):
+            return None
+        ctx = self._files.save_context(workspace_id, file.id)
+        path = self._ws_files.path(workspace_id, ctx.base_relpath)
+        if not path.is_file():
+            return None
+        # unsaved in-place edits: the export shows the current values of the workspace
+        merged = dict(overrides)
+        if file.pending_changes > 0:
+            cols = tuple(self._files.columns(workspace_id, ws.id))
+            target = SheetTarget(file=file, sheet=ws, columns=cols, mappings={})
+            for batch in scan_rows(self._files, workspace_id, target):
+                for rec in batch:
+                    for c in range(1, len(rec.current) + 1):
+                        cur = rec.current_at(c)
+                        if cur is not None and cur != rec.original_at(c) and (rec.row, c) not in merged:
+                            merged[(rec.row, c)] = cur
+        data_first = ws.data_first_row or ((ws.header_row + 1) if ws.header_row else 1)
+        return SheetExportSpec(
+            source_path=path,
+            source_sheet_name=ws.name,
+            output_title=title,
+            header_row=ws.header_row,
+            data_first_row=data_first,
+            keep_rows=None,
+            cell_overrides=merged,
+            extra_columns=tuple(extras),
+        )
+
+    def _cleaned_table(
+        self,
+        workspace_id: str,
+        ws: Any,
+        file: Any,
+        title: str,
+        overrides: dict[tuple[int, int], CellValue],
+        extras: list[ExtraColumnSpec],
+    ) -> tuple[str, list[str], list[list[Any]]]:
+        """Plain table fallback (CSV/XLS sources): original columns + cleaned columns."""
+        cols = self._files.columns(workspace_id, ws.id)
+        headers = [(c.header or c.letter) for c in cols] + [e.header for e in extras]
+        target = SheetTarget(file=file, sheet=ws, columns=tuple(cols), mappings={})
+        rows: list[list[Any]] = []
+        for batch in scan_rows(self._files, workspace_id, target):
+            for rec in batch:
+                line: list[Any] = []
+                for c in cols:
+                    val = overrides.get((rec.row, c.col_index)) or rec.current_at(c.col_index)
+                    line.append(cell_text(val))
+                for e in extras:
+                    v = e.values_by_row.get(rec.row)
+                    line.append(cell_text(v) if v is not None else "")
+                rows.append(line)
+        return title, headers, rows

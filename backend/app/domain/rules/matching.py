@@ -45,11 +45,18 @@ class Comparator(StrEnum):
     DATE_EQUAL = "date_equal"  # same calendar date (date cells, ISO or day-first text)
     IDENTIFIER = "identifier"  # letters and digits only, digits folded, optional leading zeros
     LENGTH = "length"  # character-count match: prepared length == target (or == each other)
+    PREFIX = "prefix"  # first N characters match (normalized text[:length_target])
 
 
 FUZZY = frozenset({Comparator.RATIO, Comparator.TOKEN_SORT, Comparator.TOKEN_SET, Comparator.PARTIAL})
 EQUALITY = frozenset(
-    {Comparator.EXACT, Comparator.NORMALIZED_EXACT, Comparator.DATE_EQUAL, Comparator.IDENTIFIER}
+    {
+        Comparator.EXACT,
+        Comparator.NORMALIZED_EXACT,
+        Comparator.DATE_EQUAL,
+        Comparator.IDENTIFIER,
+        Comparator.PREFIX,
+    }
 )
 
 
@@ -253,6 +260,8 @@ def check_config(
             raise MatchConfigError("tolerance must be >= 0", {"field": "tolerance"})
         if f.length_target is not None and not 1 <= f.length_target <= 10_000:
             raise MatchConfigError("lengthTarget must be between 1 and 10000", {"field": "lengthTarget"})
+        if f.comparator is Comparator.PREFIX and f.length_target is None:
+            raise MatchConfigError("prefix comparator requires lengthTarget", {"field": "lengthTarget"})
         if self_match and f.source_col != f.target_col:
             raise MatchConfigError("a self match compares a column with itself", {"field": "rules"})
     t = thresholds
@@ -418,6 +427,9 @@ def prepare(cell: CellValue | None, f: MatchField) -> str:
     if f.comparator is Comparator.LENGTH:
         # Compared by character count, not by the text itself.
         return text.strip()
+    if f.comparator is Comparator.PREFIX:
+        normalized = normalize_text(text, f.normalization)
+        return normalized[: f.length_target] if f.length_target is not None else normalized
     return normalize_text(text, f.normalization)
 
 

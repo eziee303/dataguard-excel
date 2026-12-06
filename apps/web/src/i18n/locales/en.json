@@ -222,6 +222,12 @@
     "title": "Workspace files",
     "noWorkspace": "Open a workspace first from the Workspaces page.",
     "workspaceLabel": "Workspace: {{name}}",
+    "quickActions": {
+      "hint": "Your files are ready — jump straight to the next step:",
+      "matching": "Match workbooks",
+      "cleaning": "Clean data",
+      "validation": "Validate quality"
+    },
     "upload": {
       "title": "Import files",
       "hint": "Drop files here or choose them: xlsx, xlsm, xls and csv, up to 20 at a time.",
@@ -504,8 +510,14 @@
     "undo": "Undo",
     "redo": "Redo",
     "readOnly": "Read-only: this sheet or file format cannot be edited.",
-    "keys": "Enter/F2 edit · Delete clear · Ctrl+C copy · Ctrl+Z / Ctrl+Y undo/redo · Ctrl+F search · Ctrl+G go to",
+    "keys": "Enter/F2 edit · Delete clear · Ctrl+S save · Ctrl+C copy · Ctrl+Z / Ctrl+Y undo/redo · Ctrl+F search · Ctrl+G go to",
     "rowCount": "Rows in view: {{count}}",
+    "colCount": "Columns: {{count}}",
+    "formulaBar": {
+      "label": "Formula bar and active cell value",
+      "placeholder": "Select a cell to view or edit its value…",
+      "apply": "Apply"
+    },
     "rowHeader": "#",
     "gridLabel": "Sheet {{name}}",
     "chartsheet": "Chart sheets have no cells to show.",
@@ -962,6 +974,12 @@
       "custom": "Custom"
     },
     "cleaning": {
+      "presetsLabel": "Quick presets:",
+      "preset": {
+        "safe": "Safe cleanup (spaces & hidden chars)",
+        "arabicNames": "Normalize Arabic names for matching",
+        "numbersDates": "Standardize numbers & dates"
+      },
       "allColumns": "Applies to every text column.",
       "onlyColumns": "Applies only to these columns:",
       "limitColumns": "Limit to columns",
@@ -1013,6 +1031,11 @@
       "rejectAll": "Reject all (filtered)",
       "apply": "Apply approved ({{count}})",
       "applyNewColumn": "Add column with cleaned values ({{count}})",
+      "inPlaceTitle": "Update original column in place",
+      "inPlaceHint": "Replaces approved cells directly with full undo support at any time.",
+      "newColumnTitle": "Add a new column with cleaned values",
+      "newColumnHint": "Keeps the original column untouched and appends a new column containing the cleaned values.",
+      "saveNow": "Save changes to file now",
       "columnNameLabel": "New column name (optional)",
       "columnNamePlaceholder": "Auto: Column name (cleaned)",
       "appliedColumn": "Added new column “{{columns}}” with cleaned values ({{count}} edits; save the file to write it).",
@@ -1122,10 +1145,18 @@
     },
     "rowRef": "{{sheet}} — row {{row}}",
     "pairText": "{{left}} ↔ {{right}}",
+    "steps": {
+      "chooseSheets": "Choose sheets to match (A ↔ B)"
+    },
     "profile": {
       "label": "Matching profile",
       "new": "New matching profile",
       "edit": "Edit matching profile",
+      "modeSelf": "Find duplicates within one sheet",
+      "modeCross": "Cross-sheet match (A ↔ B)",
+      "autoNameSelf": "Duplicates: {{source}}",
+      "autoNamePair": "Match: {{source}} ↔ {{target}}",
+      "autoNameFallback": "New match",
       "name": "Name",
       "missing": "Missing values",
       "source": "Source sheet",
@@ -1134,6 +1165,7 @@
       "duplicatesHint": "Duplicates: records of the sheet are compared with each other; each pair appears once.",
       "matchHint": "Two-sheet match: for each field choose the source column and the matching target column.",
       "save": "Save profile",
+      "saveAndRun": "Save & run matching",
       "delete": "Delete profile"
     },
     "missing": {
@@ -1151,6 +1183,9 @@
       "leadingZeros": "Ignore leading zeros",
       "tolerance": "Allowed difference",
       "lengthTarget": "Required character count",
+      "toggleExtras": "Weights & field details",
+      "prefixHint": "Matches records whose first (N) normalized characters in this column are equal.",
+      "lengthHint": "Matches values whose exact length equals (N) characters (or equal length if left empty).",
       "col": {
         "column": "Column",
         "source": "Source column",
@@ -1160,6 +1195,11 @@
         "weight": "Weight",
         "options": "Options"
       }
+    },
+    "comparatorGroup": {
+      "text": "Text & names",
+      "chars": "Match by character count",
+      "structured": "IDs, numbers & dates"
     },
     "comparator": {
       "exact": "Literal match",
@@ -1171,7 +1211,15 @@
       "partial": "Partial match",
       "date_equal": "Same date",
       "numeric_tolerance": "Number within a tolerance",
-      "length": "Character count"
+      "prefix": "First (N) characters match",
+      "length": "Exact text length (character count)"
+    },
+    "advanced": {
+      "title": "Advanced settings (thresholds, blocking, missing values)"
+    },
+    "tabs": {
+      "groups": "Groups, decisions & merge",
+      "reconcile": "Cell-by-cell reconciliation"
     },
     "role": {
       "primary": "Primary",
@@ -1341,6 +1389,13 @@
       "showRightOnly": "Show only in B",
       "hideList": "Hide list",
       "emptyList": "No records in this list.",
+      "countBadge": "{{count}} records",
+      "columnsAll": "View: All columns",
+      "columnsMatched": "View: Matched columns only",
+      "searchLabel": "Search within sheet",
+      "searchPlaceholder": "Search by name, ID, or row…",
+      "allClasses": "All classifications",
+      "openRow": "Open row {{row}} in Excel editor",
       "col": {
         "rowA": "Row A",
         "rowB": "Row B",
@@ -1357,7 +1412,10 @@
       "candidate": "Candidate",
       "coverage": "Coverage {{pct}}",
       "reasons": "Score reasons",
-      "records": "Record values",
+      "records": "Compare all record columns",
+      "recordsCount": "{{rows}} records · {{cols}} columns",
+      "showDiffCols": "Differing columns only ({{count}})",
+      "showAllCols": "Show all columns",
       "row": "Row",
       "show": "Show",
       "more_one": "+ one more candidate",
@@ -1382,7 +1440,16 @@
       "primary": "Primary",
       "primaryCol": "Primary record",
       "choosePrimary": "Choose as primary",
-      "choosePrimaryRow": "Choose row {{row}} as the primary record"
+      "choosePrimaryRow": "Choose row {{row}} as the primary record",
+      "saved": {
+        "confirm_pair": "Decision saved: confirmed as the same record.",
+        "reject_pair": "Decision saved: marked as different records.",
+        "reset_pair": "Decision cleared; pair returned to review.",
+        "keep_both": "Decision saved: keeping both records.",
+        "ignore": "Decision saved: group ignored.",
+        "reopen": "Group reopened for review.",
+        "choose_primary": "Primary record selected; you can now merge fields into it."
+      }
     },
     "duplicateKind": {
       "exact": "Exact duplicate",
@@ -1420,6 +1487,18 @@
     "hint": "Chosen fields are written into the primary record only. The other record and all other rows stay unchanged; no row is deleted.",
     "primary": "Primary record (is changed)",
     "secondary": "Secondary record (unchanged)",
+    "swap": "Swap records",
+    "summary": {
+      "equal": "Equal: {{count}}",
+      "diff": "Different: {{count}}",
+      "missingPrimary": "Missing in primary: {{count}}"
+    },
+    "fillMissing": "Fill missing from secondary",
+    "showDiffsOnly": "Show differences only",
+    "showAllFields": "Show all fields",
+    "allIdenticalHint": "Both records are currently identical across all compared columns; you can edit any field with a custom value below, or close and choose “Keep both”.",
+    "editCustom": "Edit value",
+    "selectedChanges": "Fields to update: {{count}}",
     "col": {
       "field": "Field",
       "primary": "Primary",
@@ -1545,6 +1624,7 @@
     "unsaved_one": "There is 1 unsaved change. Save the file first: an export takes the last saved version only.",
     "unsaved_other": "There are {{count}} unsaved changes. Save the file first: an export takes the last saved version only.",
     "originalUntouched": "The export never overwrites the original file or the stored versions.",
+    "saveNow": "Save changes now",
     "start": "Export",
     "noFiles": "No file is ready for export in this workspace.",
     "status": {

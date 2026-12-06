@@ -55,6 +55,11 @@ describe('ThemeSwitcher & AppShell vertical sidebar menu', () => {
     const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
     expect(nav).toBeInTheDocument();
 
+    // Inner content panel handles scrolling independently while sidebar & header stay fixed
+    const scrollPanel = screen.getByTestId('main-scroll-panel');
+    expect(scrollPanel).toHaveClass('overflow-y-auto');
+    expect(scrollPanel).toContainElement(screen.getByText('محتوى الشاشة'));
+
     const dashboardBtn = screen.getByRole('button', { name: 'لوحة التحكم' });
     expect(dashboardBtn).toHaveAttribute('aria-current', 'page');
 

@@ -72,6 +72,8 @@ def _listening_on(port: int, pid: int) -> set[str]:
     owned = _socket_inodes(pid)
     found: set[str] = set()
     for name in ("/proc/net/tcp", "/proc/net/tcp6"):
+        if name.endswith("6") and not Path(name).exists():
+            continue  # kernel without IPv6: no IPv6 socket can exist, nothing to check
         with Path(name).open(encoding="ascii") as fh:
             for line in fh.readlines()[1:]:
                 fields = line.split()

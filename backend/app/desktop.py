@@ -147,6 +147,7 @@ def build_window_args(browser_exe: Path, url: str, profile_dir: Path) -> list[st
         "--disable-extensions",
         "--disable-background-networking",
         "--disable-component-update",
+        "--disable-pinch",
         "--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections",
     ]
 

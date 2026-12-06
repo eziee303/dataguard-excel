@@ -1,11 +1,14 @@
 import {
   Check,
+  ChevronDown,
+  Columns3,
   Download,
   Eye,
   FileSpreadsheet,
   Plus,
   RotateCcw,
   Save,
+  Sparkles,
   Trash2,
   TriangleAlert,
   Wand2,
@@ -23,8 +26,10 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cleaningRunExportUrl } from '@/features/dashboard/useDashboard';
 import { useActiveWorkspace } from '@/features/files/activeWorkspace';
+import { useSave } from '@/features/grid/useEditor';
 import { cellText } from '@/features/inspector/cellText';
 import { problemText, ProblemMessage } from '@/features/workspaces/ProblemMessage';
+import { isTerminal, useJob } from '@/features/workspaces/useWorkspaces';
 
 import {
   CountsBar,
@@ -259,6 +264,43 @@ function PreviewBox({ rules }: { rules: CleaningRuleWrite[] }) {
   );
 }
 
+const CLEANING_PRESETS: readonly {
+  key: 'safe' | 'arabicNames' | 'numbersDates';
+  enable: readonly CleaningRuleType[];
+}[] = [
+  {
+    key: 'safe',
+    enable: [
+      'trim',
+      'collapse_spaces',
+      'invisible_chars',
+      'bidi_marks',
+      'persian_letters',
+      'presentation_forms',
+    ],
+  },
+  {
+    key: 'arabicNames',
+    enable: [
+      'trim',
+      'collapse_spaces',
+      'invisible_chars',
+      'bidi_marks',
+      'tatweel',
+      'diacritics',
+      'persian_letters',
+      'presentation_forms',
+      'alef_normalize',
+      'alef_maqsura',
+      'taa_marbuta',
+    ],
+  },
+  {
+    key: 'numbersDates',
+    enable: ['trim', 'arabic_digits', 'numeric_text', 'date_format'],
+  },
+];
+
 function RulesEditor({ workspaceId, profile }: { workspaceId: string; profile: CleaningProfileDto }) {
   const { t } = useTranslation();
   const base = useId();
@@ -269,58 +311,115 @@ function RulesEditor({ workspaceId, profile }: { workspaceId: string; profile: C
     setDraft({ ...draft, [type]: { ...draft[type], ...next } });
     setDirty(true);
   };
+  const applyPreset = (enable: readonly CleaningRuleType[]) => {
+    const chosen = new Set(enable);
+    const next = { ...draft };
+    for (const g of CLEANING_GROUPS) {
+      for (const type of g.types) {
+        next[type] = { ...next[type], enabled: chosen.has(type) };
+      }
+    }
+    setDraft(next);
+    setDirty(true);
+  };
   const spelling = [...SPELLING_RULES].filter((r) => draft[r].enabled);
   const rules = rulesOf(draft);
   return (
     <div className="space-y-4">
-      {CLEANING_GROUPS.map((g) => (
-        <fieldset key={g.id} className="space-y-2 rounded-md border p-3">
-          <legend className="px-1 text-sm font-medium">{t(`quality.cleaningGroup.${g.id}`)}</legend>
-          {g.types.map((type) => {
-            const r = draft[type];
-            const id = `${base}-${type}`;
-            return (
-              <div key={type} className="space-y-2">
-                <label htmlFor={id} className="flex items-start gap-2 text-sm">
-                  <input
-                    id={id}
-                    type="checkbox"
-                    className="mt-0.5 size-4"
-                    checked={r.enabled}
-                    onChange={(e) => {
-                      update(type, { enabled: e.target.checked });
-                    }}
-                  />
-                  <span>
-                    {t(`quality.cleaningType.${type}.label`)}
-                    <span className="block text-xs text-muted-foreground">
-                      {t(`quality.cleaningType.${type}.hint`)}
-                    </span>
-                  </span>
-                </label>
-                {r.enabled && (
-                  <div className="space-y-2 ps-6">
-                    <ParamFields
-                      specs={CLEANING_PARAMS[type]}
-                      params={r.params}
-                      onChange={(params) => {
-                        update(type, { params });
-                      }}
-                    />
-                    <TargetsEditor
-                      workspaceId={workspaceId}
-                      targets={r.targets}
-                      onChange={(targets) => {
-                        update(type, { targets });
-                      }}
-                    />
-                  </div>
-                )}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/25 p-3">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+          <Sparkles className="size-3.5 text-primary" aria-hidden />
+          {t('quality.cleaning.presetsLabel')}
+        </span>
+        {CLEANING_PRESETS.map((preset) => (
+          <Button
+            key={preset.key}
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            onClick={() => {
+              applyPreset(preset.enable);
+            }}
+          >
+            {t(`quality.cleaning.preset.${preset.key}`)}
+          </Button>
+        ))}
+      </div>
+
+      <div className="space-y-2.5">
+        {CLEANING_GROUPS.map((g, idx) => {
+          const enabledCount = g.types.filter((type) => draft[type].enabled).length;
+          return (
+            <details
+              key={g.id}
+              open={idx === 0 || enabledCount > 0}
+              className="group rounded-xl border border-border bg-card"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-semibold">
+                <span className="flex items-center gap-2">
+                  <span>{t(`quality.cleaningGroup.${g.id}`)}</span>
+                  <Badge
+                    variant={enabledCount > 0 ? 'secondary' : 'outline'}
+                    className="text-[11px] tabular-nums"
+                  >
+                    {enabledCount} / {g.types.length}
+                  </Badge>
+                </span>
+                <ChevronDown
+                  className="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
+                  aria-hidden
+                />
+              </summary>
+              <div className="space-y-2.5 border-t border-border p-3.5">
+                {g.types.map((type) => {
+                  const r = draft[type];
+                  const id = `${base}-${type}`;
+                  return (
+                    <div key={type} className="space-y-2">
+                      <label htmlFor={id} className="flex items-start gap-2 text-sm">
+                        <input
+                          id={id}
+                          type="checkbox"
+                          className="mt-0.5 size-4 accent-primary"
+                          checked={r.enabled}
+                          onChange={(e) => {
+                            update(type, { enabled: e.target.checked });
+                          }}
+                        />
+                        <span>
+                          <span className="font-medium">{t(`quality.cleaningType.${type}.label`)}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {t(`quality.cleaningType.${type}.hint`)}
+                          </span>
+                        </span>
+                      </label>
+                      {r.enabled && (
+                        <div className="space-y-2 ps-6">
+                          <ParamFields
+                            specs={CLEANING_PARAMS[type]}
+                            params={r.params}
+                            onChange={(params) => {
+                              update(type, { params });
+                            }}
+                          />
+                          <TargetsEditor
+                            workspaceId={workspaceId}
+                            targets={r.targets}
+                            onChange={(targets) => {
+                              update(type, { targets });
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
-        </fieldset>
-      ))}
+            </details>
+          );
+        })}
+      </div>
       {spelling.length > 0 && (
         <Alert>
           <TriangleAlert aria-hidden />
@@ -330,7 +429,7 @@ function RulesEditor({ workspaceId, profile }: { workspaceId: string; profile: C
         </Alert>
       )}
       <ProblemMessage error={updateC.error} />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           disabled={!dirty || updateC.isPending}
           onClick={() => {
@@ -522,6 +621,36 @@ function ProposalRow({
   );
 }
 
+function QuickSaveButton({ fileId }: { fileId: string }) {
+  const { t } = useTranslation();
+  const save = useSave(fileId);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = useJob(jobId);
+
+  const savedOk = job.data?.status === 'succeeded';
+  const running = save.isPending || (job.data !== undefined && !isTerminal(job.data));
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        disabled={running || savedOk}
+        onClick={() => {
+          save.mutate(undefined, {
+            onSuccess: (res) => {
+              setJobId(res.jobId);
+            },
+          });
+        }}
+      >
+        <Save aria-hidden />
+        {savedOk ? t('editor.save.done') : running ? t('editor.save.running') : t('quality.proposal.saveNow')}
+      </Button>
+      <ProblemMessage error={save.error} />
+    </div>
+  );
+}
+
 function ProposalsSection({
   workspaceId,
   runId,
@@ -537,6 +666,7 @@ function ProposalsSection({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [marks, setMarks] = useState(true);
   const [status, setStatus] = useState('');
+  const [lastAppliedFileId, setLastAppliedFileId] = useState<string | null>(null);
   const [risks, setRisks] = useState<Risk[] | null>(null);
   const [columnName, setColumnName] = useState('');
   const [pendingMode, setPendingMode] = useState<'in_place' | 'new_column'>('in_place');
@@ -580,6 +710,8 @@ function ProposalsSection({
       {
         onSuccess: (r) => {
           setRisks(null);
+          const appliedFileId = r.operation.fileId || items[0]?.location.fileId || null;
+          setLastAppliedFileId(appliedFileId);
           const cols = (r.addedColumns ?? []).map((col) => `${col.letter} · ${col.header}`).join('، ');
           if (mode === 'new_column' && cols) {
             setStatus(t('quality.proposal.appliedColumn', { columns: cols, count: r.applied }));
@@ -605,7 +737,7 @@ function ProposalsSection({
     <section aria-labelledby={`${base}-title`} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id={`${base}-title`} className="text-base font-semibold">
+          <h2 id={`${base}-title`} className="text-base font-bold">
             {t('quality.proposal.title')}
           </h2>
           <p className="text-sm text-muted-foreground">{t('quality.proposal.intro')}</p>
@@ -638,7 +770,7 @@ function ProposalsSection({
         </div>
       </div>
       {c && (
-        <div className="space-y-2">
+        <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
           <CountsBar
             label={t('quality.counts.byStatus')}
             items={PROPOSAL_STATUSES.map((s) => ({
@@ -668,8 +800,10 @@ function ProposalsSection({
           )}
         </div>
       )}
+
+      {/* Decision Toolbar */}
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2.5"
         role="toolbar"
         aria-label={t('quality.proposal.toolbar')}
       >
@@ -727,43 +861,10 @@ function ProposalsSection({
         >
           {t('quality.proposal.rejectAll')}
         </Button>
-        <span className="mx-1 h-6 w-px bg-border" aria-hidden />
-        <Button
-          size="sm"
-          disabled={approved === 0 || busy}
-          onClick={() => {
-            runApply(undefined, 'in_place');
-          }}
-        >
-          <Wand2 aria-hidden />
-          {t('quality.proposal.apply', { count: approved })}
-        </Button>
-        <Input
-          dir="auto"
-          className="h-8 w-52 text-xs"
-          aria-label={t('quality.proposal.columnNameLabel')}
-          placeholder={t('quality.proposal.columnNamePlaceholder')}
-          maxLength={120}
-          value={columnName}
-          onChange={(e) => {
-            setColumnName(e.target.value);
-          }}
-        />
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={approved === 0 || busy}
-          onClick={() => {
-            runApply(undefined, 'new_column');
-          }}
-        >
-          <Plus aria-hidden />
-          {t('quality.proposal.applyNewColumn', { count: approved })}
-        </Button>
-        <label className="ms-auto flex items-center gap-2 text-sm">
+        <label className="ms-auto flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <input
             type="checkbox"
-            className="size-4"
+            className="size-4 accent-primary"
             checked={marks}
             onChange={(e) => {
               setMarks(e.target.checked);
@@ -772,28 +873,100 @@ function ProposalsSection({
           {t('quality.proposal.showMarks')}
         </label>
       </div>
+
+      {/* Organized Apply Mode Cards (In-Place vs New Cleaned Column) */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+          <div className="space-y-1">
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+              <Wand2 className="size-4 text-primary" aria-hidden />
+              {t('quality.proposal.inPlaceTitle')}
+            </h3>
+            <p className="text-xs text-muted-foreground">{t('quality.proposal.inPlaceHint')}</p>
+          </div>
+          <div>
+            <Button
+              size="sm"
+              disabled={approved === 0 || busy}
+              onClick={() => {
+                runApply(undefined, 'in_place');
+              }}
+            >
+              <Wand2 aria-hidden />
+              {t('quality.proposal.apply', { count: approved })}
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-primary/35 bg-primary/[0.04] p-3.5">
+          <div className="space-y-1">
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+              <Columns3 className="size-4" aria-hidden />
+              {t('quality.proposal.newColumnTitle')}
+            </h3>
+            <p className="text-xs text-muted-foreground">{t('quality.proposal.newColumnHint')}</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="grid flex-1 gap-1 text-xs font-medium" htmlFor={`${base}-col-name`}>
+              <span>{t('quality.proposal.columnNameLabel')}</span>
+              <Input
+                id={`${base}-col-name`}
+                dir="auto"
+                className="h-8 bg-card text-xs"
+                placeholder={t('quality.proposal.columnNamePlaceholder')}
+                maxLength={120}
+                value={columnName}
+                onChange={(e) => {
+                  setColumnName(e.target.value);
+                }}
+              />
+            </label>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={approved === 0 || busy}
+              onClick={() => {
+                runApply(undefined, 'new_column');
+              }}
+            >
+              <Plus aria-hidden />
+              {t('quality.proposal.applyNewColumn', { count: approved })}
+            </Button>
+          </div>
+        </div>
+      </div>
+
       {(filters.status ?? filters.ruleType) && (
         <p className="text-xs text-muted-foreground">{t('quality.proposal.filterNote')}</p>
       )}
-      <p role="status" aria-live="polite" className="min-h-5 text-sm">
-        {status}
-      </p>
+      {status && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success/10 px-3.5 py-2.5 text-sm"
+        >
+          <span>{status}</span>
+          {lastAppliedFileId && <QuickSaveButton fileId={lastAppliedFileId} />}
+        </div>
+      )}
       <ProblemMessage error={counts.error ?? proposals.error} />
       {proposals.isPending && <p role="status">{t('workspaces.loading')}</p>}
       {proposals.data && items.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t('quality.proposal.none')}</p>
+        <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">
+          {t('quality.proposal.none')}
+        </p>
       )}
       {items.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="max-h-[520px] overflow-auto rounded-lg border border-border">
+          <table className="dg-excel-table w-full text-sm">
             <caption className="sr-only">{t('quality.proposal.title')}</caption>
             <thead>
-              <tr className="border-b">
-                <th scope="col" className="py-2">
+              <tr>
+                <th scope="col" className="w-10">
                   <span className="sr-only">{t('quality.proposal.selectCol')}</span>
                 </th>
                 {(['location', 'original', 'proposed', 'rules', 'status'] as const).map((h) => (
-                  <th key={h} scope="col" className="py-2 text-start font-medium">
+                  <th key={h} scope="col" className="text-start">
                     {t(`quality.proposal.col.${h}`)}
                   </th>
                 ))}

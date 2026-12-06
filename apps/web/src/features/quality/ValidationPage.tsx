@@ -304,90 +304,92 @@ function ProfileSection({
       <ProblemMessage error={createV.error ?? removeV.error ?? removeRule.error} />
       {profile && (
         <>
-          <table className="w-full text-sm">
-            <caption className="sr-only">{t('quality.rule.listCaption', { name: profile.name })}</caption>
-            <thead>
-              <tr className="border-b">
-                <th scope="col" className="py-2 text-start font-medium">
-                  {t('quality.rule.type')}
-                </th>
-                <th scope="col" className="py-2 text-start font-medium">
-                  {t('quality.target.label')}
-                </th>
-                <th scope="col" className="py-2 text-start font-medium">
-                  {t('quality.rule.severity')}
-                </th>
-                <th scope="col" className="py-2 text-start font-medium">
-                  {t('quality.rule.params')}
-                </th>
-                <th scope="col" className="py-2 text-start font-medium">
-                  <span className="sr-only">{t('quality.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {profile.rules.map((r) => (
-                <tr key={r.id} className={r.enabled ? 'border-b' : 'border-b text-muted-foreground'}>
-                  <td className="py-1">
-                    {t(`quality.validationType.${r.ruleType}.label`)}
-                    {!r.enabled && ` (${t('quality.rule.disabled')})`}
-                  </td>
-                  <td className="py-1">
-                    {r.scope === 'column' || r.ruleType === 'cross_field' ? (
-                      <TargetText target={r.target} workspaceId={workspaceId} />
-                    ) : (
-                      t('quality.target.everywhere')
-                    )}
-                  </td>
-                  <td className="py-1">
-                    <Badge variant={SEVERITY_VARIANT[r.severity]}>
-                      {t(`quality.severity.${r.severity}`)}
-                    </Badge>
-                  </td>
-                  <td className="py-1">
-                    <bdi dir="ltr" className="text-xs">
-                      {paramSummary(r)}
-                    </bdi>
-                  </td>
-                  <td className="py-1 text-end whitespace-nowrap">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('quality.rule.editNamed', {
-                        name: t(`quality.validationType.${r.ruleType}.label`),
-                      })}
-                      onClick={() => {
-                        setEditing({
-                          id: r.id,
-                          ruleType: r.ruleType,
-                          scope: r.scope,
-                          target: r.target,
-                          params: r.params,
-                          severity: r.severity,
-                          enabled: r.enabled,
-                        });
-                      }}
-                    >
-                      <Pencil aria-hidden />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('quality.rule.deleteNamed', {
-                        name: t(`quality.validationType.${r.ruleType}.label`),
-                      })}
-                      disabled={removeRule.isPending}
-                      onClick={() => {
-                        removeRule.mutate(r.id);
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </td>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="dg-excel-table w-full text-sm">
+              <caption className="sr-only">{t('quality.rule.listCaption', { name: profile.name })}</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="text-start">
+                    {t('quality.rule.type')}
+                  </th>
+                  <th scope="col" className="text-start">
+                    {t('quality.target.label')}
+                  </th>
+                  <th scope="col" className="text-start">
+                    {t('quality.rule.severity')}
+                  </th>
+                  <th scope="col" className="text-start">
+                    {t('quality.rule.params')}
+                  </th>
+                  <th scope="col" className="text-start">
+                    <span className="sr-only">{t('quality.actions')}</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {profile.rules.map((r) => (
+                  <tr key={r.id} className={r.enabled ? 'border-b' : 'border-b text-muted-foreground'}>
+                    <td className="py-1">
+                      {t(`quality.validationType.${r.ruleType}.label`)}
+                      {!r.enabled && ` (${t('quality.rule.disabled')})`}
+                    </td>
+                    <td className="py-1">
+                      {r.scope === 'column' || r.ruleType === 'cross_field' ? (
+                        <TargetText target={r.target} workspaceId={workspaceId} />
+                      ) : (
+                        t('quality.target.everywhere')
+                      )}
+                    </td>
+                    <td className="py-1">
+                      <Badge variant={SEVERITY_VARIANT[r.severity]}>
+                        {t(`quality.severity.${r.severity}`)}
+                      </Badge>
+                    </td>
+                    <td className="py-1">
+                      <bdi dir="ltr" className="text-xs">
+                        {paramSummary(r)}
+                      </bdi>
+                    </td>
+                    <td className="py-1 text-end whitespace-nowrap">
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('quality.rule.editNamed', {
+                          name: t(`quality.validationType.${r.ruleType}.label`),
+                        })}
+                        onClick={() => {
+                          setEditing({
+                            id: r.id,
+                            ruleType: r.ruleType,
+                            scope: r.scope,
+                            target: r.target,
+                            params: r.params,
+                            severity: r.severity,
+                            enabled: r.enabled,
+                          });
+                        }}
+                      >
+                        <Pencil aria-hidden />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('quality.rule.deleteNamed', {
+                          name: t(`quality.validationType.${r.ruleType}.label`),
+                        })}
+                        disabled={removeRule.isPending}
+                        onClick={() => {
+                          removeRule.mutate(r.id);
+                        }}
+                      >
+                        <Trash2 aria-hidden />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {profile.rules.length === 0 && (
             <p className="text-sm text-muted-foreground">{t('quality.rule.none')}</p>
           )}
@@ -643,14 +645,14 @@ function IssuesSection({
         <p className="text-sm text-muted-foreground">{t('quality.issue.none')}</p>
       )}
       {items.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="max-h-[520px] overflow-auto rounded-lg border border-border">
+          <table className="dg-excel-table w-full text-sm">
             <caption className="sr-only">{t('quality.issue.title')}</caption>
             <thead>
-              <tr className="border-b">
+              <tr>
                 {(['location', 'severity', 'explanation', 'original', 'suggestion', 'status'] as const).map(
                   (h) => (
-                    <th key={h} scope="col" className="py-2 text-start font-medium">
+                    <th key={h} scope="col" className="text-start">
                       {t(`quality.issue.col.${h}`)}
                     </th>
                   ),

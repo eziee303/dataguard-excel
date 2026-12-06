@@ -665,7 +665,7 @@ export type ColumnSuggestionDto = {
     /**
      * Comparator
      */
-    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier' | 'length';
+    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier' | 'length' | 'prefix';
     /**
      * Conflictpolicy
      */
@@ -1831,7 +1831,7 @@ export type MatchFieldDto = {
     /**
      * Comparator
      */
-    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier' | 'length';
+    comparator: 'exact' | 'normalized_exact' | 'ratio' | 'token_sort' | 'token_set' | 'partial' | 'numeric_tolerance' | 'date_equal' | 'identifier' | 'length' | 'prefix';
     /**
      * Conflictpolicy
      */
@@ -2977,6 +2977,14 @@ export type ReportRecordsPageDto = {
      */
     matched?: Array<MatchedPairViewDto>;
     /**
+     * Matchedleftindices
+     */
+    matchedLeftIndices?: Array<number>;
+    /**
+     * Matchedrightindices
+     */
+    matchedRightIndices?: Array<number>;
+    /**
      * Nextcursor
      */
     nextCursor?: string | null;
@@ -2992,6 +3000,10 @@ export type ReportRecordsPageDto = {
      * Side
      */
     side: 'matched' | 'left_only' | 'right_only';
+    /**
+     * Totalcount
+     */
+    totalCount?: number;
 };
 
 /**
@@ -3261,6 +3273,38 @@ export type RunReportSummaryDto = {
      * Similaritypct
      */
     similarityPct: number;
+    /**
+     * Sourcefileid
+     */
+    sourceFileId?: string;
+    /**
+     * Sourcefilename
+     */
+    sourceFileName?: string;
+    /**
+     * Sourcesheetname
+     */
+    sourceSheetName?: string;
+    /**
+     * Sourceworksheetid
+     */
+    sourceWorksheetId?: string;
+    /**
+     * Targetfileid
+     */
+    targetFileId?: string | null;
+    /**
+     * Targetfilename
+     */
+    targetFileName?: string | null;
+    /**
+     * Targetsheetname
+     */
+    targetSheetName?: string | null;
+    /**
+     * Targetworksheetid
+     */
+    targetWorksheetId?: string | null;
 };
 
 /**
@@ -5020,6 +5064,41 @@ export type ExportCleaningRunReportResponses = {
 
 export type ExportCleaningRunReportResponse = ExportCleaningRunReportResponses[keyof ExportCleaningRunReportResponses];
 
+export type ExportCleanedDataData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * File Id
+         */
+        file_id?: string | null;
+    };
+    url: '/api/v1/cleaning/runs/{run_id}/export-cleaned';
+};
+
+export type ExportCleanedDataErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportCleanedDataError = ExportCleanedDataErrors[keyof ExportCleanedDataErrors];
+
+export type ExportCleanedDataResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportCleanedDataResponse = ExportCleanedDataResponses[keyof ExportCleanedDataResponses];
+
 export type ListCleaningProposalsData = {
     body?: never;
     path: {
@@ -6008,6 +6087,10 @@ export type ExportMatchingRunReportData = {
          * Format
          */
         format?: 'xlsx' | 'csv';
+        /**
+         * Columns
+         */
+        columns?: 'all' | 'matched';
     };
     url: '/api/v1/matching/runs/{run_id}/report/export';
 };
@@ -6043,6 +6126,18 @@ export type ListMatchingRunReportRecordsData = {
          * Side
          */
         side?: 'matched' | 'left_only' | 'right_only';
+        /**
+         * Columns
+         */
+        columns?: 'all' | 'matched';
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Classification
+         */
+        classification?: 'exact' | 'high' | 'medium' | 'low' | 'none' | 'conflicting' | null;
         /**
          * Cursor
          */

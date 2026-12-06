@@ -1,5 +1,5 @@
-import { CircleAlert, CircleCheck, Download, FolderOpen, Info } from 'lucide-react';
-import { useId, useState } from 'react';
+import { CircleAlert, CircleCheck, Download, FolderOpen, Info, Save } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isProblem, type ExportDto, type SourceFileDto } from '@/api/client';
@@ -12,7 +12,9 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useActiveWorkspace } from '@/features/files/activeWorkspace';
 import { useFileList } from '@/features/files/useFiles';
+import { useInvalidateAfterChange, useSave } from '@/features/grid/useEditor';
 import { problemText, ProblemMessage } from '@/features/workspaces/ProblemMessage';
+import { isTerminal, useJob } from '@/features/workspaces/useWorkspaces';
 
 import {
   downloadUrl,
@@ -201,6 +203,44 @@ function ExportResult({ exportId, workspaceId }: { exportId: string; workspaceId
   );
 }
 
+function QuickSaveBeforeExport({ workspaceId, fileId }: { workspaceId: string; fileId: string }) {
+  const { t } = useTranslation();
+  const save = useSave(fileId);
+  const invalidate = useInvalidateAfterChange(workspaceId, fileId);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = useJob(jobId);
+  const handled = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (job.data && isTerminal(job.data) && handled.current !== job.data.id) {
+      handled.current = job.data.id;
+      void invalidate();
+    }
+  }, [job.data, invalidate]);
+
+  const saving = save.isPending || (job.data !== undefined && !isTerminal(job.data));
+  return (
+    <div className="mt-2 space-y-1.5">
+      <Button
+        type="button"
+        size="sm"
+        disabled={saving}
+        onClick={() => {
+          save.mutate(undefined, {
+            onSuccess: (r) => {
+              setJobId(r.jobId);
+            },
+          });
+        }}
+      >
+        <Save aria-hidden />
+        {saving ? t('editor.save.running') : t('export.saveNow')}
+      </Button>
+      <ProblemMessage error={save.error} />
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ the export form
 function ExportForm({ workspaceId, files }: { workspaceId: string; files: SourceFileDto[] }) {
   const { t } = useTranslation();
@@ -322,7 +362,10 @@ function ExportForm({ workspaceId, files }: { workspaceId: string; files: Source
       {unsaved && (
         <Alert variant="destructive" role="alert">
           <CircleAlert aria-hidden />
-          <AlertDescription>{t('export.unsaved', { count: file.pendingChanges })}</AlertDescription>
+          <AlertDescription>
+            <p>{t('export.unsaved', { count: file.pendingChanges })}</p>
+            {file.format !== 'xls' && <QuickSaveBeforeExport workspaceId={workspaceId} fileId={file.id} />}
+          </AlertDescription>
         </Alert>
       )}
       <p className="text-xs text-muted-foreground">{t('export.originalUntouched')}</p>
@@ -384,15 +427,15 @@ function RecentExports({ workspaceId, names }: { workspaceId: string; names: Map
   const items: ExportDto[] = list.data ?? [];
   if (items.length === 0) return <p className="text-sm text-muted-foreground">{t('export.recentEmpty')}</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="dg-excel-table w-full text-sm">
         <thead>
-          <tr className="border-b text-start text-muted-foreground">
-            <th className="p-2 text-start font-medium">{t('export.col.file')}</th>
-            <th className="p-2 text-start font-medium">{t('export.col.output')}</th>
-            <th className="p-2 text-start font-medium">{t('export.col.target')}</th>
-            <th className="p-2 text-start font-medium">{t('export.col.status')}</th>
-            <th className="p-2 text-start font-medium">{t('export.col.at')}</th>
+          <tr>
+            <th className="text-start">{t('export.col.file')}</th>
+            <th className="text-start">{t('export.col.output')}</th>
+            <th className="text-start">{t('export.col.target')}</th>
+            <th className="text-start">{t('export.col.status')}</th>
+            <th className="text-start">{t('export.col.at')}</th>
           </tr>
         </thead>
         <tbody>

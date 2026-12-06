@@ -461,3 +461,34 @@ def test_apply_cleaning_as_new_column_preserves_original_and_saves(
     # Saving the workbook writes the appended column cleanly through OOXML verification
     saved = save(client, dirty["file"]["id"])
     assert saved["status"] == "succeeded", saved
+
+
+def test_export_cleaned_data_keeps_sheet_and_adds_cleaned_columns(client: TestClient, tmp_path: Path) -> None:
+    """Regression: the route raised NameError (``quote`` not imported) ⇒ 500 on every call."""
+    import io
+    from urllib.parse import unquote
+
+    import openpyxl
+
+    ws = create_ws(client)
+    f = import_file(client, ws, factory.dirty_quality(tmp_path / "dirty.xlsx"), name="كشف الطلاب.xlsx")
+    sh = worksheets(client, f["id"])[0]
+    before = rows(client, sh["id"])
+    run, props = _cleaning_run(client, {"ws": ws, "file": f, "sheet": sh["id"]})
+    assert props
+
+    r = client.get(f"{API}/cleaning/runs/{run['id']}/export-cleaned")
+    assert r.status_code == 200, r.text
+    disposition = r.headers["content-disposition"]
+    assert disposition.startswith('attachment; filename="')
+    assert unquote(disposition.split("filename*=UTF-8''", 1)[1]) == "كشف الطلاب-cleaned.xlsx"
+
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    sheet = wb.worksheets[0]
+    headers = [c.value for c in next(sheet.iter_rows(min_row=1, max_row=1))]
+    assert any(isinstance(h, str) and h.endswith("(بعد التنظيف)") for h in headers)
+    assert rows(client, sh["id"]) == before  # export never changes the workspace
+
+    # filtering by an unrelated file id leaves nothing to export ⇒ clear 4xx, not a 500
+    empty = client.get(f"{API}/cleaning/runs/{run['id']}/export-cleaned", params={"file_id": "01" + "0" * 24})
+    assert 400 <= empty.status_code < 500, empty.text

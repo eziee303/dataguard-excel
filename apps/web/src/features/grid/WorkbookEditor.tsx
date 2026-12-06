@@ -1,9 +1,22 @@
-import { ArrowRight, History, Redo2, RotateCcw, Save, Undo2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Download,
+  FileSpreadsheet,
+  GitCompareArrows,
+  History,
+  Redo2,
+  RotateCcw,
+  Save,
+  Sparkles,
+  SpellCheck,
+  Undo2,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { JobDto } from '@/api/client';
+import type { Page } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { useWorksheets } from '@/features/files/useFiles';
 import { problemText, ProblemMessage } from '@/features/workspaces/ProblemMessage';
 import { isTerminal, useJob } from '@/features/workspaces/useWorkspaces';
+import { cn } from '@/lib/utils';
 
 import { columnLetter } from '@/features/inspector/cellText';
 
@@ -131,12 +145,15 @@ export function WorkbookEditor({
   workspaceId,
   target,
   onClose,
+  onNavigate,
 }: {
   fileId: string;
   workspaceId: string;
   /** Open on this cell (issue / proposal navigation). */
   target?: { worksheetId: string; ref: string };
   onClose: () => void;
+  /** Quick workflow navigation from the Excel ribbon (cleaning, validation, matching, exports). */
+  onNavigate?: (page: Page) => void;
 }) {
   const { t } = useTranslation();
   const file = useFile(fileId);
@@ -223,26 +240,59 @@ export function WorkbookEditor({
   const pendingChanges = f?.pendingChanges ?? 0;
   const nextUndo = h?.undo[0];
   const nextRedo = h?.redo[0];
+  const canSave = pendingChanges > 0 && !saving && !busyJob && f?.format !== 'xls';
+
+  const triggerSave = useCallback(() => {
+    if (!canSave) return;
+    setStatus('');
+    save.mutate(undefined, {
+      onSuccess: (r) => {
+        setSaveJob(r.jobId);
+      },
+    });
+  }, [canSave, save]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        triggerSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [triggerSave]);
 
   return (
-    <Card>
-      <CardHeader className="space-y-3">
+    <Card className="overflow-hidden">
+      <CardHeader className="space-y-3 border-b border-border bg-muted/25 pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 items-center gap-2">
             <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label={t('editor.back')}>
               <ArrowRight className="ltr:rotate-180" aria-hidden />
             </Button>
-            <h1 className="truncate" dir="auto">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-success/15 text-success">
+              <FileSpreadsheet className="size-4" aria-hidden />
+            </span>
+            <h1 className="truncate text-base font-bold" dir="auto">
               {f?.displayName ?? t('editor.title')}
             </h1>
             {f?.currentVersion && (
               <Badge variant="outline">{t('files.list.version', { no: f.currentVersion.versionNo })}</Badge>
             )}
             {pendingChanges > 0 && (
-              <Badge variant="secondary">{t('editor.pending', { count: pendingChanges })}</Badge>
+              <Badge variant="secondary" className="border-warning/40 bg-warning/15 text-warning">
+                {t('editor.pending', { count: pendingChanges })}
+              </Badge>
             )}
           </CardTitle>
-          <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label={t('editor.toolbar')}>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="toolbar"
+            aria-label={t('editor.toolbar')}
+          >
             <Button
               size="sm"
               variant="outline"
@@ -267,18 +317,7 @@ export function WorkbookEditor({
               <Redo2 aria-hidden />
               {t('editor.redo')}
             </Button>
-            <Button
-              size="sm"
-              disabled={pendingChanges === 0 || saving || Boolean(busyJob) || f?.format === 'xls'}
-              onClick={() => {
-                setStatus('');
-                save.mutate(undefined, {
-                  onSuccess: (r) => {
-                    setSaveJob(r.jobId);
-                  },
-                });
-              }}
-            >
+            <Button size="sm" disabled={!canSave} title="Ctrl+S" onClick={triggerSave}>
               <Save aria-hidden />
               {t('editor.save.button')}
             </Button>
@@ -324,36 +363,75 @@ export function WorkbookEditor({
               <History aria-hidden />
               {t('editor.restore.button')}
             </Button>
+            {onNavigate && (
+              <>
+                <span className="mx-1 hidden h-6 w-px bg-border sm:inline-block" aria-hidden />
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => {
+                      onNavigate('cleaning');
+                    }}
+                  >
+                    <Sparkles className="size-3.5 text-primary" aria-hidden />
+                    {t('nav.cleaning')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => {
+                      onNavigate('validation');
+                    }}
+                  >
+                    <SpellCheck className="size-3.5 text-primary" aria-hidden />
+                    {t('nav.validation')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => {
+                      onNavigate('matching');
+                    }}
+                  >
+                    <GitCompareArrows className="size-3.5 text-primary" aria-hidden />
+                    {t('nav.matching')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => {
+                      onNavigate('exports');
+                    }}
+                  >
+                    <Download className="size-3.5 text-primary" aria-hidden />
+                    {t('nav.exports')}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </div>
-        <p role="status" aria-live="polite" className="min-h-5 text-sm">
-          {busyJob
-            ? busyJob === structureState || busyJob === undoState
-              ? t('editor.structure.running')
-              : t(busyJob.stageKey ?? 'editor.save.running', { defaultValue: t('editor.save.running') })
-            : status}
-        </p>
-        <ProblemMessage error={save.error ?? file.error ?? sheets.error} />
-        {list.length > 1 && (
-          <div role="tablist" aria-label={t('inspector.sheets.title')} className="flex flex-wrap gap-1">
-            {list.map((s, i) => (
-              <Button
-                key={s.id}
-                role="tab"
-                size="sm"
-                variant={sheet?.id === s.id ? 'secondary' : 'ghost'}
-                aria-selected={sheet?.id === s.id}
-                onClick={() => {
-                  setActive(i);
-                }}
-              >
-                <bdi>{s.name}</bdi>
-              </Button>
-            ))}
-          </div>
+        {(busyJob || status) && (
+          <p role="status" aria-live="polite" className="text-xs font-medium text-primary">
+            {busyJob
+              ? busyJob === structureState || busyJob === undoState
+                ? t('editor.structure.running')
+                : t(busyJob.stageKey ?? 'editor.save.running', { defaultValue: t('editor.save.running') })
+              : status}
+          </p>
         )}
+        <ProblemMessage error={save.error ?? file.error ?? sheets.error} />
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3 pt-4">
         {sheet && f && sheet.kind !== 'chartsheet' && (
           <div role="tabpanel" aria-label={sheet.name}>
             <SheetEditor
@@ -380,6 +458,38 @@ export function WorkbookEditor({
           <p className="text-sm text-muted-foreground">{t('editor.chartsheet')}</p>
         )}
       </CardContent>
+
+      {/* Excel-style Bottom Worksheet Tabs */}
+      {list.length > 0 && (
+        <div
+          role="tablist"
+          aria-label={t('inspector.sheets.title')}
+          className="flex flex-wrap items-center gap-1 border-t border-border bg-muted/45 px-3 py-1.5"
+        >
+          {list.map((s, i) => {
+            const isSelected = sheet?.id === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                className={cn(
+                  'rounded-md border px-3 py-1 text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  isSelected
+                    ? 'border-primary/40 border-b-2 border-b-primary bg-card font-semibold text-primary shadow-2xs'
+                    : 'border-transparent text-muted-foreground hover:bg-card/70 hover:text-foreground',
+                )}
+                onClick={() => {
+                  setActive(i);
+                }}
+              >
+                <bdi>{s.name}</bdi>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <StructureDeleteDialog
         fileId={fileId}
         workspaceId={workspaceId}

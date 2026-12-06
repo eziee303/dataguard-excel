@@ -38,6 +38,7 @@ from app.infrastructure.database.structure_store import SqliteStructureRepositor
 from app.infrastructure.database.workspace_store import SqliteWorkspaceRepository
 from app.infrastructure.excel.engine import ExcelEngine, ExcelStructureWriter
 from app.infrastructure.excel.export_writer import ExcelExportWriter
+from app.infrastructure.excel.subset_export import OoxmlSubsetWorkbookBuilder
 from app.infrastructure.filesystem.export_files import LocalExportFiles
 from app.infrastructure.filesystem.workspace_files import LocalWorkspaceFiles
 from app.infrastructure.matching.engine import RapidFuzzEngine
@@ -111,6 +112,7 @@ def build_container(
     ws_files = LocalWorkspaceFiles(repo.workspace_root)
     edit_repo = SqliteEditRepository(repo.workspace_db)
     engine = ExcelEngine()
+    subset_builder = OoxmlSubsetWorkbookBuilder()
     files = FileService(
         workspaces=repo,
         repo=file_repo,
@@ -148,8 +150,18 @@ def build_container(
         history=HistoryService(edit_repo),
         fields=FieldService(file_repo, quality),
         validation=ValidationService(file_repo, quality, jobs, operations),
-        cleaning=CleaningService(file_repo, quality, jobs, operations),
-        matching=MatchingService(file_repo, matching_repo, quality, jobs, RapidFuzzEngine()),
+        cleaning=CleaningService(
+            file_repo, quality, jobs, operations, ws_files=ws_files, subset_builder=subset_builder
+        ),
+        matching=MatchingService(
+            file_repo,
+            matching_repo,
+            quality,
+            jobs,
+            RapidFuzzEngine(),
+            ws_files=ws_files,
+            subset_builder=subset_builder,
+        ),
         reconciliation=ReconciliationService(file_repo, matching_repo, recon_repo),
         exports=ExportService(
             workspaces=repo,

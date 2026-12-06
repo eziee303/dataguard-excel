@@ -192,6 +192,30 @@ describe('merge and reconciliation', () => {
     expect(await approve?.json()).toEqual({ confirmationToken: 'tok' });
   });
 
+  it('falls back to positional columns if fields metadata is empty and supports swapping records', async () => {
+    server((req, url) => {
+      if (url.pathname === '/api/v1/workspaces/01WS' && req.method === 'GET') return json({ revision: 3 });
+      return undefined;
+    });
+    const emptyFieldsDetail = { ...detail, fields: [] };
+    renderWithQuery(
+      <MergeDialog workspaceId="01WS" detail={emptyFieldsDetail} open onClose={() => undefined} />,
+    );
+    const dialog = await screen.findByRole('dialog');
+    // Still renders all 4 positional columns instead of an empty table
+    expect(within(dialog).getAllByText('مختلف')).toHaveLength(2);
+    expect(within(dialog).getByText('ناقص في الثاني')).toBeInTheDocument();
+    // Swapping primary and secondary flips missing_right -> missing_left
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تبديل السجلين' }));
+    expect(within(dialog).getByText('ناقص في الأول')).toBeInTheDocument();
+    expect(within(dialog).getByText('ناقص في الأساسي: 1')).toBeInTheDocument();
+    const fillBtn = within(dialog).getByRole('button', { name: 'تعبئة النواقص من الثانوي' });
+    expect(fillBtn).toBeEnabled();
+    await userEvent.click(fillBtn);
+    const colC = within(dialog).getByRole('group', { name: 'مصدر قيمة «C»' });
+    expect(within(colC).getByRole('radio', { name: 'الثانوي' })).toBeChecked();
+  });
+
   it('lists reconciliation items by category with a symbol-and-text cell diff', async () => {
     const session = {
       id: '01SES',

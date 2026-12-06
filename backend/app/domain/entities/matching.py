@@ -272,3 +272,24 @@ class RunReportSummary:
     left_headers: tuple[str, ...]
     right_headers: tuple[str, ...]
     fields: tuple[FieldSimilarity, ...]
+    source_file_id: str = ""
+    source_file_name: str = ""
+    source_worksheet_id: str = ""
+    source_sheet_name: str = ""
+    target_file_id: str | None = None
+    target_file_name: str | None = None
+    target_worksheet_id: str | None = None
+    target_sheet_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportRecordsView:
+    """Paginated report table with headers, highlighted matched columns, and total count."""
+
+    left_headers: tuple[str, ...]
+    right_headers: tuple[str, ...]
+    matched_left_indices: tuple[int, ...]
+    matched_right_indices: tuple[int, ...]
+    total_count: int
+    items: tuple[Any, ...]
+    next_cursor: str | None

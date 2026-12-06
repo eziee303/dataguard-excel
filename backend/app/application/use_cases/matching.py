@@ -29,7 +29,7 @@ from app.application.use_cases.quality_common import (
     scan_rows,
 )
 from app.application.use_cases.reconciliation import sheet_field_pairs
-from app.domain.entities.files import SourceFile, Worksheet, WorksheetColumn
+from app.domain.entities.files import FileFormat, SourceFile, Worksheet, WorksheetColumn
 from app.domain.entities.job import Job
 from app.domain.entities.matching import (
     CandidateStatus,
@@ -48,6 +48,7 @@ from app.domain.entities.matching import (
     NewGroup,
     ProfileInput,
     ReportRecord,
+    ReportRecordsView,
     ReportSide,
     RunReportSummary,
     TemplateField,
@@ -61,10 +62,11 @@ from app.domain.errors import (
     RunNotReadyError,
     ValidationFailedError,
 )
-from app.domain.interfaces.files import FileRepository
+from app.domain.interfaces.files import FileRepository, WorkspaceFiles
 from app.domain.interfaces.matching import MatchEngine, MatchingRepository, MatchSpec, ScoredPair
 from app.domain.interfaces.ports import JobContext, JobRunner, Page, PageRequest
 from app.domain.interfaces.quality import QualityRepository
+from app.domain.interfaces.subset_export import SheetExportSpec, SubsetWorkbookBuilder
 from app.domain.rules.header_match import header_group, normalise_header, same_header
 from app.domain.rules.matching import (
     CLASS_RANK,
@@ -97,6 +99,7 @@ from app.domain.rules.matching import (
     suggested_role,
 )
 from app.domain.rules.validation import cell_text
+from app.domain.value_objects.cell import CellValue
 
 KIND = "matching"
 FULL_COMPARE_LIMIT = 1_000_000  # all-to-all comparison without blocking up to 1M pairs
@@ -225,6 +228,16 @@ class _Side:
     values: list[list[str]]  # per compared field
 
 
+_MATCH_CLASS_AR: dict[str, str] = {
+    "exact": "مطابق تماماً",
+    "high": "مرتفع",
+    "medium": "متوسط",
+    "low": "منخفض",
+    "conflicting": "متعارض",
+    "none": "لا تطابق",
+}
+
+
 class MatchingService:
     def __init__(
         self,
@@ -233,12 +246,17 @@ class MatchingService:
         quality: QualityRepository,
         jobs: JobRunner,
         engine: MatchEngine,
+        *,
+        ws_files: WorkspaceFiles | None = None,
+        subset_builder: SubsetWorkbookBuilder | None = None,
     ) -> None:
         self._files = files
         self._matching = matching
         self._quality = quality
         self._jobs = jobs
         self._engine = engine
+        self._ws_files = ws_files
+        self._subset_builder = subset_builder
 
     # ------------------------------------------------------------------ profiles
     def list_profiles(self, workspace_id: str) -> list[MatchingProfile]:
@@ -782,15 +800,46 @@ class MatchingService:
             for c, t in (run.field_map or ())
         )
 
-    def _read_sheet_records(
+    def _sheet_report_columns(
         self,
         workspace_id: str,
         worksheet_id: str,
         fields: Sequence[MatchField],
         use_target: bool,
+        include_all: bool,
+    ) -> tuple[list[int], tuple[str, ...], tuple[int, ...]]:
+        """Return (col_indexes, header_labels, matched_col_positions) for a report side."""
+        compared_cols = [f.target_col if use_target else f.source_col for f in fields]
+        ws_cols = self._files.columns(workspace_id, worksheet_id)
+        col_map = {c.col_index: c for c in ws_cols}
+        if include_all and ws_cols:
+            all_cols = [c.col_index for c in ws_cols]
+            for c in compared_cols:
+                if c not in all_cols:
+                    all_cols.append(c)
+            cols = all_cols
+        else:
+            cols = compared_cols
+        labels: list[str] = []
+        for c in cols:
+            meta = col_map.get(c)
+            if meta and meta.header and meta.header.strip():
+                labels.append(meta.header.strip())
+            elif meta:
+                labels.append(meta.letter)
+            else:
+                labels.append(f"*{c}")
+        compared_set = set(compared_cols)
+        matched_positions = tuple(idx for idx, c in enumerate(cols) if c in compared_set)
+        return cols, tuple(labels), matched_positions
+
+    def _read_sheet_records(
+        self,
+        workspace_id: str,
+        worksheet_id: str,
+        cols: Sequence[int],
     ) -> dict[str, tuple[int, list[str]]]:
         target = self._target(workspace_id, worksheet_id)
-        cols = [f.target_col if use_target else f.source_col for f in fields]
         out: dict[str, tuple[int, list[str]]] = {}
         for batch in scan_rows(self._files, workspace_id, target):
             for rec in batch:
@@ -893,10 +942,14 @@ class MatchingService:
         fields = self._report_fields(workspace_id, run)
         left_ws = run.source_worksheet_id
         right_ws = run.target_worksheet_id or left_ws
-        left_recs = self._read_sheet_records(workspace_id, left_ws, fields, False)
-        right_recs = (
-            left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, fields, True)
+        left_file, left_sheet = self._sheet(workspace_id, left_ws)
+        right_file, right_sheet = (
+            (left_file, left_sheet) if self_match else self._sheet(workspace_id, right_ws)
         )
+        left_cols = [f.source_col for f in fields]
+        right_cols = [f.target_col for f in fields]
+        left_recs = self._read_sheet_records(workspace_id, left_ws, left_cols)
+        right_recs = left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, right_cols)
         mleft, mright = self._matching.matched_uids(workspace_id, run_id)
         matched_left_set = (mleft | mright) if self_match else mleft
         matched_right_set = set() if self_match else mright
@@ -921,39 +974,73 @@ class MatchingService:
             left_headers=l_labels,
             right_headers=r_labels,
             fields=tuple(field_sims),
+            source_file_id=left_file.id,
+            source_file_name=left_file.display_name,
+            source_worksheet_id=left_sheet.id,
+            source_sheet_name=left_sheet.name,
+            target_file_id=None if self_match else right_file.id,
+            target_file_name=None if self_match else right_file.display_name,
+            target_worksheet_id=None if self_match else right_sheet.id,
+            target_sheet_name=None if self_match else right_sheet.name,
         )
 
     def run_report_records(
-        self, workspace_id: str, run_id: str, side: ReportSide, page: PageRequest
-    ) -> tuple[tuple[str, ...], tuple[str, ...], Page[Any]]:
+        self,
+        workspace_id: str,
+        run_id: str,
+        side: ReportSide,
+        page: PageRequest,
+        *,
+        columns: str = "all",
+        query: str | None = None,
+        classification: MatchClass | None = None,
+    ) -> ReportRecordsView:
         run = self._ready_run(workspace_id, run_id)
         self_match = run.target_worksheet_id is None
         fields = self._report_fields(workspace_id, run)
         left_ws = run.source_worksheet_id
         right_ws = run.target_worksheet_id or left_ws
-        headers_l = self._headers(workspace_id, left_ws)
-        headers_r = self._headers(workspace_id, right_ws)
-        l_labels = tuple(headers_l.get(f.source_col, f"*{f.source_col}") for f in fields)
-        r_labels = tuple(headers_r.get(f.target_col, f"*{f.target_col}") for f in fields)
-        left_recs = self._read_sheet_records(workspace_id, left_ws, fields, False)
+        include_all = columns != "matched"
+        l_cols, l_labels, l_matched_idx = self._sheet_report_columns(
+            workspace_id, left_ws, fields, False, include_all
+        )
+        r_cols, r_labels, r_matched_idx = self._sheet_report_columns(
+            workspace_id, right_ws, fields, True, include_all
+        )
+        left_recs = self._read_sheet_records(workspace_id, left_ws, l_cols)
         right_recs = (
-            left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, fields, True)
+            left_recs
+            if self_match and r_cols == l_cols
+            else self._read_sheet_records(workspace_id, right_ws, r_cols)
         )
         mleft, mright = self._matching.matched_uids(workspace_id, run_id)
         matched_left_set = (mleft | mright) if self_match else mleft
         candidates = self._matching.run_candidates(workspace_id, run_id)
-        empty = [""] * len(fields)
+        empty_l = [""] * len(l_cols)
+        empty_r = [""] * len(r_cols)
+        needle = (query or "").strip().casefold()
         if side is ReportSide.MATCHED:
             items: list[Any] = []
             for lu, ru, lr, rr, score, cls, _ in candidates:
-                lv = tuple(left_recs.get(lu, (0, empty))[1])
-                rv = tuple(right_recs.get(ru, (0, empty))[1])
-                items.append(MatchedPairView(lu, ru, lr, rr, score, MatchClass(cls), lv, rv))
+                mc = MatchClass(cls)
+                if classification is not None and mc is not classification:
+                    continue
+                lv = tuple(left_recs.get(lu, (0, empty_l))[1])
+                rv = tuple(right_recs.get(ru, (0, empty_r))[1])
+                if needle and not (
+                    any(needle in v.casefold() for v in lv)
+                    or any(needle in v.casefold() for v in rv)
+                    or needle in str(lr)
+                    or needle in str(rr)
+                ):
+                    continue
+                items.append(MatchedPairView(lu, ru, lr, rr, score, mc, lv, rv))
         elif side is ReportSide.LEFT_ONLY:
             items = [
                 ReportRecord(uid, row, tuple(vals))
                 for uid, (row, vals) in left_recs.items()
                 if uid not in matched_left_set
+                and (not needle or needle in str(row) or any(needle in v.casefold() for v in vals))
             ]
         else:
             items = (
@@ -963,9 +1050,74 @@ class MatchingService:
                     ReportRecord(uid, row, tuple(vals))
                     for uid, (row, vals) in right_recs.items()
                     if uid not in mright
+                    and (not needle or needle in str(row) or any(needle in v.casefold() for v in vals))
                 ]
             )
-        return l_labels, r_labels, self._paginate(items, page)
+        paged = self._paginate(items, page)
+        return ReportRecordsView(
+            left_headers=l_labels,
+            right_headers=r_labels,
+            matched_left_indices=l_matched_idx,
+            matched_right_indices=r_matched_idx,
+            total_count=len(items),
+            items=tuple(paged.items),
+            next_cursor=paged.next_cursor,
+        )
+
+    def _sheet_pending_overrides(
+        self, workspace_id: str, file: SourceFile, sheet: Worksheet
+    ) -> dict[tuple[int, int], CellValue]:
+        """Collect current DB values for sheets with unsaved edits so exports stay up to date."""
+        if file.pending_changes <= 0:
+            return {}
+        overrides: dict[tuple[int, int], CellValue] = {}
+
+        def collect(rec: Any) -> None:
+            width = max(len(rec.current), len(rec.original))
+            for col_idx in range(1, width + 1):
+                cur = rec.current_at(col_idx)
+                if cur is None or cur == rec.original_at(col_idx):
+                    continue
+                overrides[(rec.row, col_idx)] = cur
+
+        hdr = self._files.header_record(workspace_id, sheet.id)
+        if hdr is not None:
+            collect(hdr)
+        target = self._target(workspace_id, sheet.id)
+        for batch in scan_rows(self._files, workspace_id, target):
+            for rec in batch:
+                collect(rec)
+        return overrides
+
+    def _sheet_export_spec(
+        self,
+        workspace_id: str,
+        file: SourceFile,
+        sheet: Worksheet,
+        output_title: str,
+        keep_rows: Sequence[int],
+        keep_cols: Sequence[int] | None,
+        overrides: dict[tuple[int, int], CellValue],
+    ) -> SheetExportSpec | None:
+        if self._ws_files is None or self._subset_builder is None:
+            return None
+        if file.format not in (FileFormat.XLSX, FileFormat.XLSM):
+            return None
+        ctx = self._files.save_context(workspace_id, file.id)
+        src_path = self._ws_files.path(workspace_id, ctx.base_relpath)
+        if not src_path.is_file():
+            return None
+        data_first = sheet.data_first_row or ((sheet.header_row + 1) if sheet.header_row else 1)
+        return SheetExportSpec(
+            source_path=src_path,
+            source_sheet_name=sheet.name,
+            output_title=output_title,
+            header_row=sheet.header_row,
+            data_first_row=data_first,
+            keep_rows=list(keep_rows),
+            keep_cols=list(keep_cols) if keep_cols is not None else None,
+            cell_overrides=overrides,
+        )
 
     def run_report_export(
         self,
@@ -973,80 +1125,116 @@ class MatchingService:
         run_id: str,
         side: str = "all",
         fmt: str = "xlsx",
+        columns: str = "all",
     ) -> tuple[bytes, str, str]:
-        """Export matched / A-only / B-only records as Excel (.xlsx) or CSV (.csv) (Features 1-3, 6)."""
+        """Export matched / A-only / B-only records using only original columns & formatting."""
         run = self._ready_run(workspace_id, run_id)
         self_match = run.target_worksheet_id is None
         fields = self._report_fields(workspace_id, run)
         left_ws = run.source_worksheet_id
         right_ws = run.target_worksheet_id or left_ws
-        left_recs = self._read_sheet_records(workspace_id, left_ws, fields, False)
+        left_file, left_sheet = self._sheet(workspace_id, left_ws)
+        right_file, right_sheet = (
+            (left_file, left_sheet) if self_match else self._sheet(workspace_id, right_ws)
+        )
+        include_all = columns != "matched"
+        l_cols, labels_l_t, _ = self._sheet_report_columns(workspace_id, left_ws, fields, False, include_all)
+        r_cols, labels_r_t, _ = self._sheet_report_columns(workspace_id, right_ws, fields, True, include_all)
+        labels_l = list(labels_l_t)
+        labels_r = list(labels_r_t)
+        left_recs = self._read_sheet_records(workspace_id, left_ws, l_cols)
         right_recs = (
-            left_recs if self_match else self._read_sheet_records(workspace_id, right_ws, fields, True)
+            left_recs
+            if self_match and r_cols == l_cols
+            else self._read_sheet_records(workspace_id, right_ws, r_cols)
         )
         mleft, mright = self._matching.matched_uids(workspace_id, run_id)
         matched_left_set = (mleft | mright) if self_match else mleft
         candidates = self._matching.run_candidates(workspace_id, run_id)
-        headers_l = self._headers(workspace_id, left_ws)
-        headers_r = self._headers(workspace_id, right_ws)
-        labels_l = [headers_l.get(f.source_col, f"*{f.source_col}") for f in fields]
-        labels_r = [headers_r.get(f.target_col, f"*{f.target_col}") for f in fields]
-        empty = [""] * len(fields)
+        empty_l = [""] * len(l_cols)
+        empty_r = [""] * len(r_cols)
 
-        matched_hdr = [
-            "صف A",
-            "صف B",
-            "نسبة التطابق %",
-            "التصنيف",
-            *[f"A: {h}" for h in labels_l],
-            *[f"B: {h}" for h in labels_r],
-        ]
-        matched_rows = [
-            [
-                lr,
-                rr,
-                round(score, 1),
-                cls,
-                *left_recs.get(lu, (0, empty))[1],
-                *right_recs.get(ru, (0, empty))[1],
-            ]
-            for lu, ru, lr, rr, score, cls, _ in candidates
-        ]
-        a_only_hdr = ["صف A", *labels_l]
-        a_only_rows = [[row, *vals] for uid, (row, vals) in left_recs.items() if uid not in matched_left_set]
-        b_only_hdr = ["صف B", *labels_r]
-        b_only_rows = (
-            []
-            if self_match
-            else [[row, *vals] for uid, (row, vals) in right_recs.items() if uid not in mright]
+        matched_left_row_nums = [row for uid, (row, _v) in left_recs.items() if uid in matched_left_set]
+        matched_left_vals = [vals for uid, (_r, vals) in left_recs.items() if uid in matched_left_set]
+        matched_right_row_nums = (
+            [] if self_match else [row for uid, (row, _v) in right_recs.items() if uid in mright]
+        )
+        matched_right_vals = (
+            [] if self_match else [vals for uid, (_r, vals) in right_recs.items() if uid in mright]
+        )
+        a_only_row_nums = [row for uid, (row, _v) in left_recs.items() if uid not in matched_left_set]
+        a_only_vals = [vals for uid, (_r, vals) in left_recs.items() if uid not in matched_left_set]
+        b_only_row_nums = (
+            [] if self_match else [row for uid, (row, _v) in right_recs.items() if uid not in mright]
+        )
+        b_only_vals = (
+            [] if self_match else [vals for uid, (_r, vals) in right_recs.items() if uid not in mright]
         )
 
         if fmt == "csv":
             chosen_side = "matched" if side == "all" else side
-            hdr, rows = {
-                "matched": (matched_hdr, matched_rows),
-                "left_only": (a_only_hdr, a_only_rows),
-                "right_only": (b_only_hdr, b_only_rows),
-            }[chosen_side]
+            if chosen_side == "matched":
+                if self_match:
+                    hdr, rows = labels_l, matched_left_vals
+                else:
+                    hdr = [*labels_l, *labels_r]
+                    rows = [
+                        [*left_recs.get(lu, (0, empty_l))[1], *right_recs.get(ru, (0, empty_r))[1]]
+                        for lu, ru, _lr, _rr, _score, _cls, _ in candidates
+                    ]
+            elif chosen_side == "left_only":
+                hdr, rows = labels_l, a_only_vals
+            else:
+                hdr, rows = labels_r, b_only_vals
             payload = build_csv_bytes(hdr, rows)
             return payload, f"matching-{chosen_side}-{run_id}.csv", CSV_MEDIA_TYPE
 
-        sections: list[ReportSection] = []
+        # Plan output sheets (original columns only — no descriptive metadata columns)
+        plan: list[tuple[str, str, list[int], list[str], list[list[str]]]] = []
         if side in ("all", "matched"):
-            sections.append(("متطابقة", matched_hdr, matched_rows))
+            if self_match:
+                plan.append(("left", "متطابقة", matched_left_row_nums, labels_l, matched_left_vals))
+            else:
+                plan.append(("left", "متطابقة - A", matched_left_row_nums, labels_l, matched_left_vals))
+                plan.append(("right", "متطابقة - B", matched_right_row_nums, labels_r, matched_right_vals))
         if side in ("all", "left_only"):
-            sections.append(("في A فقط", a_only_hdr, a_only_rows))
+            plan.append(("left", "في A فقط", a_only_row_nums, labels_l, a_only_vals))
         if side in ("all", "right_only") and not self_match:
-            sections.append(("في B فقط", b_only_hdr, b_only_rows))
-        if not sections:
-            sections.append(("في B فقط", b_only_hdr, []))
+            plan.append(("right", "في B فقط", b_only_row_nums, labels_r, b_only_vals))
+        if not plan:
+            plan.append(("right", "في B فقط", [], labels_r, []))
 
         suffix = side if side != "all" else "report"
-        return (
-            build_xlsx_bytes(sections),
-            f"matching-{suffix}-{run_id}.xlsx",
-            XLSX_MEDIA_TYPE,
-        )
+        fname = f"matching-{suffix}-{run_id}.xlsx"
+
+        # Prefer format-preserving OOXML export whenever source files are XLSX/XLSM
+        if self._subset_builder is not None and self._ws_files is not None:
+            left_ov = self._sheet_pending_overrides(workspace_id, left_file, left_sheet)
+            right_ov = left_ov
+            if not self_match:
+                right_ov = self._sheet_pending_overrides(workspace_id, right_file, right_sheet)
+            specs: list[SheetExportSpec] = []
+            all_ooxml = True
+            for side_key, title, keep_rows, _hdr, _rows in plan:
+                is_left = side_key == "left"
+                spec = self._sheet_export_spec(
+                    workspace_id,
+                    left_file if is_left else right_file,
+                    left_sheet if is_left else right_sheet,
+                    title,
+                    keep_rows,
+                    None if include_all else (l_cols if is_left else r_cols),
+                    left_ov if is_left else right_ov,
+                )
+                if spec is None:
+                    all_ooxml = False
+                    break
+                specs.append(spec)
+            if all_ooxml and specs:
+                return self._subset_builder.build_xlsx(specs), fname, XLSX_MEDIA_TYPE
+
+        sections: list[ReportSection] = [(title, hdr, rows) for _side, title, _keep, hdr, rows in plan]
+        return build_xlsx_bytes(sections), fname, XLSX_MEDIA_TYPE
 
     def get_group(self, workspace_id: str, group_id: str) -> GroupDetail:
         detail = self._matching.get_group(workspace_id, group_id)
@@ -1090,7 +1278,7 @@ class MatchingService:
                     "recordUid must be a record of this group", {"field": "recordUid"}
                 )
             self._matching.set_group_primary(workspace_id, group_id, record_uid, reason)
-            return self._matching.get_group(workspace_id, group_id)
+            return self.get_group(workspace_id, group_id)
         if action in (GroupAction.IGNORE, GroupAction.REOPEN, GroupAction.KEEP_BOTH):
             status = {
                 GroupAction.IGNORE: GroupStatus.IGNORED,
@@ -1098,7 +1286,7 @@ class MatchingService:
                 GroupAction.KEEP_BOTH: GroupStatus.KEPT_BOTH,
             }[action]
             self._matching.set_group_status(workspace_id, group_id, status, reason)
-            return self._matching.get_group(workspace_id, group_id)
+            return self.get_group(workspace_id, group_id)
         if candidate_id is None:
             raise ValidationFailedError(
                 "candidateId is required for a pair decision", {"field": "candidateId"}
@@ -1112,4 +1300,4 @@ class MatchingService:
             GroupAction.RESET_PAIR: CandidateStatus.CANDIDATE,
         }
         self._matching.set_candidate_status(workspace_id, candidate_id, status_for[action], reason)
-        return self._matching.get_group(workspace_id, group_id)
+        return self.get_group(workspace_id, group_id)

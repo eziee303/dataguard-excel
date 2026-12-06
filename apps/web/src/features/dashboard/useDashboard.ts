@@ -34,11 +34,7 @@ function buildQuery(params: Record<string, string | undefined | null>): string {
   return qs ? `?${qs}` : '';
 }
 
-export function workspaceReportUrl(
-  workspaceId: string,
-  kind: ReportKind,
-  format: ReportFormat,
-): string {
+export function workspaceReportUrl(workspaceId: string, kind: ReportKind, format: ReportFormat): string {
   return `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/reports/export${buildQuery({ kind, format })}`;
 }
 

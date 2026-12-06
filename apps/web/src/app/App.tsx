@@ -74,6 +74,10 @@ export function App() {
               onClose={() => {
                 setEditing(null);
               }}
+              onNavigate={(p) => {
+                setEditing(null);
+                setPage(p);
+              }}
             />
           </Suspense>
         ) : page === 'dashboard' ? (
@@ -101,6 +105,10 @@ export function App() {
           <FilesPage
             onOpenEditor={(fileId) => {
               setEditing({ fileId });
+            }}
+            onNavigate={(p) => {
+              setEditing(null);
+              setPage(p);
             }}
           />
         ) : page === 'cleaning' || page === 'validation' || page === 'matching' ? (

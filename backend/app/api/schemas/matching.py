@@ -57,6 +57,7 @@ ComparatorDto = Literal[
     "date_equal",
     "identifier",
     "length",
+    "prefix",
 ]
 RoleDto = Literal["primary", "secondary", "excluded"]
 MissingDto = Literal["skip", "penalize"]
@@ -563,6 +564,7 @@ class TemplateMatchDto(ApiModel):
 
 # ------------------------------------------------------------------ run report (Features 1-3, 6)
 ReportSideDto = Literal["matched", "left_only", "right_only"]
+ReportColumnsDto = Literal["all", "matched"]
 ExportSideDto = Literal["all", "matched", "left_only", "right_only"]
 ExportFormatDto = Literal["xlsx", "csv"]
 assert set(get_args(ReportSideDto)) == {s.value for s in ReportSide}
@@ -604,6 +606,14 @@ class RunReportSummaryDto(ApiModel):
     left_headers: list[str]
     right_headers: list[str]
     fields: list[FieldSimilarityDto]
+    source_file_id: str = ""
+    source_file_name: str = ""
+    source_worksheet_id: str = ""
+    source_sheet_name: str = ""
+    target_file_id: str | None = None
+    target_file_name: str | None = None
+    target_worksheet_id: str | None = None
+    target_sheet_name: str | None = None
 
     @classmethod
     def of(cls, s: RunReportSummary) -> RunReportSummaryDto:
@@ -621,6 +631,14 @@ class RunReportSummaryDto(ApiModel):
             left_headers=list(s.left_headers),
             right_headers=list(s.right_headers),
             fields=[FieldSimilarityDto.of(f) for f in s.fields],
+            source_file_id=s.source_file_id,
+            source_file_name=s.source_file_name,
+            source_worksheet_id=s.source_worksheet_id,
+            source_sheet_name=s.source_sheet_name,
+            target_file_id=s.target_file_id,
+            target_file_name=s.target_file_name,
+            target_worksheet_id=s.target_worksheet_id,
+            target_sheet_name=s.target_sheet_name,
         )
 
 
@@ -662,6 +680,9 @@ class ReportRecordsPageDto(ApiModel):
     side: ReportSideDto
     left_headers: list[str]
     right_headers: list[str]
+    matched_left_indices: list[int] = Field(default_factory=list)
+    matched_right_indices: list[int] = Field(default_factory=list)
+    total_count: int = 0
     matched: list[MatchedPairViewDto] = Field(default_factory=list)
     records: list[ReportRecordDto] = Field(default_factory=list)
     next_cursor: str | None = None

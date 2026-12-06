@@ -333,7 +333,8 @@ function GridAdapterInner<R extends GridRowData>(
         headerBackgroundColor: 'var(--muted)',
         chromeBackgroundColor: 'var(--muted)',
         menuBackgroundColor: 'var(--card)',
-        oddRowBackgroundColor: themeMode === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(15, 79, 184, 0.025)',
+        oddRowBackgroundColor:
+          themeMode === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(15, 79, 184, 0.025)',
         rowHoverColor: 'var(--accent)',
         accentColor: 'var(--ring)',
         rowHeight: 32,

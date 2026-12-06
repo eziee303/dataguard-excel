@@ -127,18 +127,10 @@ function DashboardBody({
               <CardTitle>
                 <h1 className="text-xl font-bold">{t('dashboard.title')}</h1>
               </CardTitle>
-              <CardDescription>
-                {t('dashboard.subtitle', { workspace: data.workspaceName })}
-              </CardDescription>
+              <CardDescription>{t('dashboard.subtitle', { workspace: data.workspaceName })}</CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isFetching}
-                onClick={onRefresh}
-              >
+              <Button type="button" size="sm" variant="outline" disabled={isFetching} onClick={onRefresh}>
                 <RefreshCw className={cn('size-4', isFetching && 'animate-spin')} aria-hidden />
                 {t('dashboard.refresh')}
               </Button>
@@ -429,7 +421,9 @@ function DashboardBody({
                     <th className="p-2.5 text-start font-semibold">{t('dashboard.filesTable.col.name')}</th>
                     <th className="p-2.5 text-start font-semibold">{t('dashboard.filesTable.col.status')}</th>
                     <th className="p-2.5 text-start font-semibold">{t('dashboard.filesTable.col.sheets')}</th>
-                    <th className="p-2.5 text-start font-semibold">{t('dashboard.filesTable.col.records')}</th>
+                    <th className="p-2.5 text-start font-semibold">
+                      {t('dashboard.filesTable.col.records')}
+                    </th>
                     <th className="p-2.5 text-start font-semibold">{t('dashboard.filesTable.col.issues')}</th>
                     <th className="p-2.5 text-start font-semibold">
                       {t('dashboard.filesTable.col.proposals')}

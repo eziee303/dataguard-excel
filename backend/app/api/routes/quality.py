@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.api.deps import ContainerDep, IfMatchDep, etag
+from app.api.routes.exports import content_disposition
 from app.api.routes.files import FilesDep
 from app.api.schemas.files import OperationDto
 from app.api.schemas.quality import (
@@ -549,6 +550,28 @@ def decide(run_id: str, body: DecisionsRequest, clean: CleaningDep, svc: FilesDe
     ws = svc.locate("cleaning_run", run_id)
     svc.open_workspace(ws, write=True)
     return DecisionsDto.of(clean.decide(ws, run_id, body.to_domain()))
+
+
+@router.get(
+    "/cleaning/runs/{run_id}/export-cleaned",
+    response_class=Response,
+    operation_id="exportCleanedData",
+    tags=["cleaning"],
+    responses={200: {"content": {"application/octet-stream": {}}}},
+)
+def export_cleaned_data(
+    run_id: str,
+    clean: CleaningDep,
+    svc: FilesDep,
+    file_id: _ID | None = None,
+) -> Response:
+    """The data as uploaded (same columns, rows and formatting) plus one column per cleaned
+    column holding only the modified values."""
+    ws = svc.locate("cleaning_run", run_id)
+    payload, fname, media_type = clean.export_cleaned_data(ws, run_id, file_id)
+    return Response(
+        content=payload, media_type=media_type, headers={"Content-Disposition": content_disposition(fname)}
+    )
 
 
 @router.post(

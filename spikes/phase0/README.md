@@ -4,14 +4,14 @@ These throw-away scripts produced the evidence cited in `docs/TECHNICAL_DECISION
 and `docs/EXCEL_PRESERVATION.md`. They are not part of the product and not part of the
 automated test suite.
 
-| Script | Question answered |
-|---|---|
-| `make_fixture.py` | Builds a feature-rich XLSX (RTL Arabic sheet, styles, formulas, merges, hidden rows/cols, freeze panes, DV, CF + x14 data bar, comment, hyperlink, image, sparkline, table, autofilter, chart, defined name, custom props) with XlsxWriter |
-| `roundtrip_openpyxl.py` | What does a no-edit openpyxl load/save lose? |
-| `surgical_patch.py` | Can we change specific cells while keeping every other zip part byte-identical? |
-| `structural_ops_openpyxl.py` | Does openpyxl `delete_rows` shift formulas/merges/DV/CF/names? |
-| `perf_indicative.py` | Indicative read speed/memory: openpyxl read-only vs lxml iterparse; RapidFuzz cdist |
-| `full_load_memory.py` | Peak memory of a full openpyxl load |
+| Script                         | Question answered                                                                                                                                                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `make_fixture.py`            | Builds a feature-rich XLSX (RTL Arabic sheet, styles, formulas, merges, hidden rows/cols, freeze panes, DV, CF + x14 data bar, comment, hyperlink, image, sparkline, table, autofilter, chart, defined name, custom props) with XlsxWriter |
+| `roundtrip_openpyxl.py`      | What does a no-edit openpyxl load/save lose?                                                                                                                                                                                               |
+| `surgical_patch.py`          | Can we change specific cells while keeping every other zip part byte-identical?                                                                                                                                                            |
+| `structural_ops_openpyxl.py` | Does openpyxl `delete_rows` shift formulas/merges/DV/CF/names?                                                                                                                                                                           |
+| `perf_indicative.py`         | Indicative read speed/memory: openpyxl read-only vs lxml iterparse; RapidFuzz cdist                                                                                                                                                        |
+| `full_load_memory.py`        | Peak memory of a full openpyxl load                                                                                                                                                                                                        |
 
 Results: `out/spike_results.txt` (raw console output, generated 2026-11-30T23:10Z UTC).
 

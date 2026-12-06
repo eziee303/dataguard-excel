@@ -61,7 +61,7 @@ def test_open_returns_recovery_report(client: TestClient) -> None:
     assert r.status_code == 200
     assert r.json()["recovery"] == {
         "migratedFrom": None,
-        "migratedTo": "w0009",
+        "migratedTo": "w0010",
         "interruptedJobs": [],
         "quickCheckOk": True,
         "abortedSaves": [],

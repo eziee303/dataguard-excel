@@ -297,7 +297,9 @@ def test_unknown_ids_are_404(client: TestClient, pair: dict[str, Any]) -> None:
     assert r.status_code == 404
 
 
-def test_run_report_summary_records_and_exports(client: TestClient, pair: dict[str, Any]) -> None:
+def test_run_report_summary_records_and_exports(
+    client: TestClient, pair: dict[str, Any], tmp_path: Path
+) -> None:
     from io import BytesIO
 
     import openpyxl
@@ -317,6 +319,15 @@ def test_run_report_summary_records_and_exports(client: TestClient, pair: dict[s
 
     m_page = _ok(client.get(f"{API}/matching/runs/{rid}/report/records", params={"side": "matched"}))
     assert len(m_page["matched"]) == report["matchedPairs"]
+    assert m_page["totalCount"] == report["matchedPairs"]
+    assert len(m_page["matchedLeftIndices"]) == 4
+    m_only_page = _ok(
+        client.get(
+            f"{API}/matching/runs/{rid}/report/records",
+            params={"side": "matched", "columns": "matched"},
+        )
+    )
+    assert len(m_only_page["leftHeaders"]) == 4
     a_page = _ok(client.get(f"{API}/matching/runs/{rid}/report/records", params={"side": "left_only"}))
     assert len(a_page["records"]) == report["leftOnly"]
     b_page = _ok(client.get(f"{API}/matching/runs/{rid}/report/records", params={"side": "right_only"}))
@@ -326,11 +337,32 @@ def test_run_report_summary_records_and_exports(client: TestClient, pair: dict[s
         f"{API}/matching/runs/{rid}/report/export", params={"side": "all", "format": "xlsx"}
     )
     assert xlsx_res.status_code == 200
+    src_wb = openpyxl.load_workbook(factory.matching_pair(tmp_path / "src_copy.xlsx"))
+    src_left, src_right = src_wb.worksheets[0], src_wb.worksheets[1]
     wb = openpyxl.load_workbook(BytesIO(xlsx_res.content))
-    assert wb.sheetnames == ["متطابقة", "في A فقط", "في B فقط"]
-    assert wb["متطابقة"].max_row == report["matchedPairs"] + 1
+    assert wb.sheetnames == ["متطابقة - A", "متطابقة - B", "في A فقط", "في B فقط"]
+    # Only the original columns are exported: no row/score/classification metadata columns
+    left_headers = [c.value for c in src_left[1]]
+    right_headers = [c.value for c in src_right[1]]
+    for name, headers in (
+        ("متطابقة - A", left_headers),
+        ("في A فقط", left_headers),
+        ("متطابقة - B", right_headers),
+        ("في B فقط", right_headers),
+    ):
+        got = [c.value for c in wb[name][1]]
+        assert got == headers, (name, got)
+        for meta in ("صف A", "صف B", "نسبة التطابق %", "التصنيف"):
+            assert meta not in got
+    assert wb["متطابقة - A"].max_row == report["matchedLeft"] + 1
+    assert wb["متطابقة - B"].max_row == report["matchedRight"] + 1
     assert wb["في A فقط"].max_row == report["leftOnly"] + 1
     assert wb["في B فقط"].max_row == report["rightOnly"] + 1
+    # Same formatting as the uploaded file: header font/fill and RTL view carried over
+    out_hdr, src_hdr = wb["متطابقة - A"]["A1"], src_left["A1"]
+    assert bool(out_hdr.font.b) == bool(src_hdr.font.b)
+    assert out_hdr.fill.fgColor.rgb == src_hdr.fill.fgColor.rgb
+    assert bool(wb["متطابقة - A"].sheet_view.rightToLeft) == bool(src_left.sheet_view.rightToLeft)
 
     csv_res = client.get(
         f"{API}/matching/runs/{rid}/report/export", params={"side": "left_only", "format": "csv"}
@@ -340,6 +372,7 @@ def test_run_report_summary_records_and_exports(client: TestClient, pair: dict[s
     assert text.startswith("\ufeff")
     lines = [ln for ln in text.lstrip("\ufeff").splitlines() if ln.strip()]
     assert len(lines) == report["leftOnly"] + 1
+    assert "صف A" not in lines[0]
 
 
 def test_length_comparator_filters_exact_character_count(client: TestClient, tmp_path: Path) -> None:
@@ -401,3 +434,112 @@ def test_length_comparator_filters_exact_character_count(client: TestClient, tmp
     run9 = _run(client, ws, prof9["id"])
     rep9 = _ok(client.get(f"{API}/matching/runs/{run9['id']}/report"))
     assert rep9["matchedPairs"] == 0
+
+
+def test_prefix_comparator_matches_first_n_characters_and_supports_report_search(
+    client: TestClient, tmp_path: Path
+) -> None:
+    ws = create_ws(client)
+    f1 = tmp_path / "names_a.csv"
+    f2 = tmp_path / "names_b.csv"
+    f1.write_text(
+        "\n".join(
+            [
+                "name,dept",
+                "أحمد محمد علي,المالية",
+                "سالم ناصر,الموارد",
+                "فهد سعيد,المشتريات",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    f2.write_text(
+        "\n".join(
+            [
+                "name,city",
+                "احمد محمد حسن,الرياض",
+                "خالد عمر,جدة",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    left_id = worksheets(client, import_file(client, ws, f1)["id"])[0]["id"]
+    right_id = worksheets(client, import_file(client, ws, f2)["id"])[0]["id"]
+
+    # Prefix comparator requires lengthTarget
+    bad = client.post(
+        f"{API}/workspaces/{ws}/matching/profiles",
+        json={
+            "name": "بادئة ناقصة",
+            "sourceWorksheetId": left_id,
+            "targetWorksheetId": right_id,
+            "rules": [{"sourceCol": 1, "targetCol": 1, "comparator": "prefix", "role": "primary"}],
+        },
+    )
+    assert bad.status_code == 422
+
+    prof = _ok(
+        client.post(
+            f"{API}/workspaces/{ws}/matching/profiles",
+            json={
+                "name": "أول 8 أحرف",
+                "sourceWorksheetId": left_id,
+                "targetWorksheetId": right_id,
+                "rules": [
+                    {
+                        "sourceCol": 1,
+                        "targetCol": 1,
+                        "comparator": "prefix",
+                        "lengthTarget": 8,
+                        "role": "primary",
+                        "weight": 1,
+                    }
+                ],
+            },
+        ),
+        201,
+    )
+    run = _run(client, ws, prof["id"])
+    rep = _ok(client.get(f"{API}/matching/runs/{run['id']}/report"))
+    assert rep["matchedPairs"] == 1
+    assert rep["leftOnly"] == 2
+    assert rep["rightOnly"] == 1
+    assert rep["sourceFileName"] == "names_a.csv"
+    assert rep["targetFileName"] == "names_b.csv"
+
+    # Full columns returned by default (includes dept & city) and search filters server-side
+    matched = _ok(
+        client.get(
+            f"{API}/matching/runs/{run['id']}/report/records",
+            params={"side": "matched", "columns": "all"},
+        )
+    )
+    assert matched["leftHeaders"] == ["name", "dept"]
+    assert matched["rightHeaders"] == ["name", "city"]
+    assert matched["matchedLeftIndices"] == [0]
+    assert matched["matched"][0]["leftValues"] == ["أحمد محمد علي", "المالية"]
+    assert matched["matched"][0]["rightValues"] == ["احمد محمد حسن", "الرياض"]
+
+    filtered_left = _ok(
+        client.get(
+            f"{API}/matching/runs/{run['id']}/report/records",
+            params={"side": "left_only", "q": "المشتريات"},
+        )
+    )
+    assert filtered_left["totalCount"] == 1
+    assert filtered_left["records"][0]["values"] == ["فهد سعيد", "المشتريات"]
+
+    # Decisions must preserve `fields` so MergeDialog always displays comparable columns afterwards
+    groups = _ok(client.get(f"{API}/matching/runs/{run['id']}/groups"))
+    gid = groups["items"][0]["id"]
+    before = _ok(client.get(f"{API}/matching/groups/{gid}"))
+    assert len(before["fields"]) >= 1
+    after = _ok(
+        client.post(
+            f"{API}/matching/groups/{gid}/decision",
+            json={"action": "choose_primary", "recordUid": before["records"][0]["recordUid"]},
+        )
+    )
+    assert after["fields"] == before["fields"]

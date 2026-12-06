@@ -105,6 +105,7 @@ export function SheetEditor({
   const [gotoText, setGotoText] = useState('');
   const [searchText, setSearchText] = useState('');
   const [found, setFound] = useState<SearchState | null>(null);
+  const [formulaDraft, setFormulaDraft] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const gotoInput = useRef<HTMLInputElement>(null);
   const edit = useEditCell(workspaceId, file.id);
@@ -328,19 +329,24 @@ export function SheetEditor({
 
   const target = menuCell ?? focused;
   const focusedRef = focused?.row ? cellRef(focused.row.rowNo, focused.col) : null;
+  const focusedHeader = focused
+    ? (detail.data?.columns.find((c) => c.index === focused.col)?.header ?? null)
+    : null;
+  const focusedEditText = focused?.row ? editValue(focused.row, focused.col) : '';
   const targetEdited = target?.row?.data.edited?.includes(target.col) ?? false;
   const canDeleteStructure = editable && sheet.kind !== 'chartsheet';
   const headerOf = (col: number) => detail.data?.columns.find((c) => c.index === col)?.header ?? null;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="space-y-2.5">
+      {/* Compact Excel Utility Toolbar */}
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/20 p-2.5">
         <form onSubmit={onGoto} className="flex items-end gap-1">
-          <label className="grid gap-1 text-xs">
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">
             <span>{t('editor.goto.label')}</span>
             <Input
               ref={gotoInput}
-              className="h-8 w-24 font-mono"
+              className="h-8 w-24 bg-card font-mono text-foreground"
               dir="ltr"
               placeholder="A1"
               value={gotoText}
@@ -360,11 +366,11 @@ export function SheetEditor({
           role="search"
           aria-label={t('editor.search.label')}
         >
-          <label className="grid gap-1 text-xs">
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">
             <span>{t('editor.search.label')}</span>
             <Input
               ref={searchInput}
-              className="h-8 w-52"
+              className="h-8 w-52 bg-card text-foreground"
               dir="auto"
               value={searchText}
               onChange={(e) => {
@@ -397,11 +403,12 @@ export function SheetEditor({
             <ChevronDown aria-hidden />
           </Button>
         </form>
-        <fieldset className="flex flex-wrap items-center gap-3 text-sm">
+        <fieldset className="ms-auto flex flex-wrap items-center gap-3 text-xs font-medium">
           <legend className="sr-only">{t('editor.display.label')}</legend>
-          <label className="flex items-center gap-1">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5">
             <input
               type="checkbox"
+              className="accent-primary"
               checked={mode.formulas}
               onChange={(e) => {
                 setMode({ ...mode, formulas: e.target.checked });
@@ -409,9 +416,10 @@ export function SheetEditor({
             />
             {t('editor.display.formulas')}
           </label>
-          <label className="flex items-center gap-1">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5">
             <input
               type="checkbox"
+              className="accent-primary"
               checked={mode.original}
               onChange={(e) => {
                 setMode({ ...mode, original: e.target.checked });
@@ -419,9 +427,10 @@ export function SheetEditor({
             />
             {t('editor.display.original')}
           </label>
-          <label className="flex items-center gap-1">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5">
             <input
               type="checkbox"
+              className="accent-primary"
               checked={editedOnly}
               onChange={(e) => {
                 setEditedOnly(e.target.checked);
@@ -432,20 +441,55 @@ export function SheetEditor({
         </fieldset>
       </div>
 
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {rowCount !== null && <span>{t('editor.rowCount', { count: rowCount })}</span>}
-        <span>
-          <span className="dg-legend dg-edited" aria-hidden /> {t('editor.legend.edited')}
+      {/* Excel Formula Bar (Active Cell Ref + Inline Editor) */}
+      <form
+        className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 shadow-2xs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (focused?.row && editable && formulaDraft !== null) {
+            requestEdit(focused, formulaDraft);
+            setFormulaDraft(null);
+          }
+        }}
+      >
+        <div
+          dir="ltr"
+          className="flex h-7 min-w-16 items-center justify-center rounded border border-border bg-muted px-2 font-mono text-xs font-semibold tabular-nums text-foreground"
+          title={focusedHeader ?? undefined}
+        >
+          {focusedRef ?? '—'}
+        </div>
+        {focusedHeader && (
+          <span className="max-w-44 truncate rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+            <bdi>{focusedHeader}</bdi>
+          </span>
+        )}
+        <span className="select-none font-serif text-sm font-bold italic text-muted-foreground" aria-hidden>
+          fx
         </span>
-        <span>
-          <span className="dg-legend dg-stale-mark" aria-hidden>
-            ⟳
-          </span>{' '}
-          {t('editor.legend.stale')}
-        </span>
-        {!editable && <span className="font-medium text-foreground">{t('editor.readOnly')}</span>}
-        <span>{t('editor.keys')}</span>
-      </p>
+        <Input
+          dir="auto"
+          className="h-7 min-w-48 flex-1 border-0 bg-transparent px-1.5 text-sm shadow-none focus-visible:ring-1"
+          aria-label={t('editor.formulaBar.label')}
+          placeholder={t('editor.formulaBar.placeholder')}
+          disabled={!focused?.row || !editable}
+          value={formulaDraft ?? focusedEditText}
+          onChange={(e) => {
+            setFormulaDraft(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setFormulaDraft(null);
+              grid.current?.focus();
+            }
+          }}
+        />
+        {formulaDraft !== null && formulaDraft !== focusedEditText && editable && (
+          <Button type="submit" size="sm" className="h-7 px-2.5 text-xs" disabled={edit.isPending}>
+            {t('editor.formulaBar.apply')}
+          </Button>
+        )}
+      </form>
 
       <ProblemMessage error={loadError} />
 
@@ -455,7 +499,10 @@ export function SheetEditor({
         }}
       >
         <ContextMenuTrigger asChild>
-          <div className="h-[62vh] min-h-[420px] rounded-md border" dir={sheet.isRtl ? 'rtl' : 'ltr'}>
+          <div
+            className="h-[62vh] min-h-[420px] overflow-hidden rounded-lg border border-border shadow-2xs"
+            dir={sheet.isRtl ? 'rtl' : 'ltr'}
+          >
             <GridAdapter<EditorRow>
               ref={grid}
               columns={columns}
@@ -469,7 +516,10 @@ export function SheetEditor({
               classes={classes}
               isLtr={isLtr}
               onEdit={requestEdit}
-              onFocus={setFocused}
+              onFocus={(c) => {
+                setFocused(c);
+                setFormulaDraft(null);
+              }}
               onKey={onKey}
               onContextMenu={setMenuCell}
               onLoadError={setLoadError}
@@ -585,9 +635,33 @@ export function SheetEditor({
         </ContextMenuContent>
       </ContextMenu>
 
-      <p role="status" aria-live="polite" className="min-h-5 text-sm">
-        {edit.isPending ? t('editor.status.saving') : status}
-      </p>
+      {/* Excel-style Bottom Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {rowCount !== null && (
+            <span className="font-medium text-foreground">{t('editor.rowCount', { count: rowCount })}</span>
+          )}
+          <span>{t('editor.colCount', { count: columns.length })}</span>
+          <span>
+            <span className="dg-legend dg-edited" aria-hidden /> {t('editor.legend.edited')}
+          </span>
+          <span>
+            <span className="dg-legend dg-stale-mark" aria-hidden>
+              ⟳
+            </span>{' '}
+            {t('editor.legend.stale')}
+          </span>
+          {!editable && <span className="font-semibold text-foreground">{t('editor.readOnly')}</span>}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span>{t('editor.keys')}</span>
+          {(edit.isPending || status) && (
+            <span role="status" aria-live="polite" className="font-medium text-primary">
+              {edit.isPending ? t('editor.status.saving') : status}
+            </span>
+          )}
+        </div>
+      </div>
 
       {focusedRef && (
         <CellDetail

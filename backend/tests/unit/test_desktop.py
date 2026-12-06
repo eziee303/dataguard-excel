@@ -70,6 +70,7 @@ def test_build_window_args_isolated_offline_flags(tmp_path: Path) -> None:
     assert f"--user-data-dir={profile}" in args
     assert "--no-first-run" in args
     assert "--disable-background-networking" in args
+    assert "--disable-pinch" in args
 
 
 def test_emit_handles_none_streams_in_gui_subsystem(monkeypatch: pytest.MonkeyPatch) -> None:
